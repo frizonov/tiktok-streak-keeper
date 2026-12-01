@@ -1,14 +1,12 @@
 """
-Минималистичный графический интерфейс (CustomTkinter) + иконка в системном трее (pystray)
+Минималистичный тёмный трей-флайаут (в стиле Zapret Menu) + иконка в системном трее
 для TikTok Streak Keeper.
 
-Цвета огоньков полностью повторяют логику мобильного TikTok:
-- Если огонёк сегодня ещё НЕ горит с обеих сторон — огонёк СЕРЫЙ (даже если мы уже отправили).
-- Если огонёк ГОРИТ сегодня (оба написали) — цвет зависит от длины серии:
-  * 200+ дней: фиолетовый (Purple/Violet)
-  * 100–199 дней: ярко-розовый (Hot Pink/Magenta)
-  * 30–99 дней: красно-коралловый
-  * <30 дней: классический оранжево-золотой
+- Открывается в правом нижнем углу над системным треем по клику на иконку,
+  не висит в панели задач и сворачивается при клике мимо окна или по Esc.
+- Цвета огоньков повторяют мобильный TikTok:
+  * не горит сегодня с обеих сторон -> серый;
+  * горит (оба написали) -> 200+ фиолетовый, 100–199 розовый, 30–99 красный, <30 оранжевый.
 """
 from __future__ import annotations
 
@@ -29,7 +27,27 @@ from PIL import Image, ImageDraw, ImageTk
 
 TASK_NAME = "TikTokStreakKeeper"
 RUN_REG_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
-APP_USER_MODEL_ID = "frizonov.TikTokStreakKeeper.Minimal.2"
+APP_USER_MODEL_ID = "frizonov.TikTokStreakKeeper.Flyout.3"
+
+# Палитра 1:1 как в ZapretMenu.cs
+BG_ROOT = "#111116"
+BORDER_ROOT = "#262630"
+BG_CARD = "#18181F"
+BG_CARD_HOVER = "#22222C"
+BORDER_CARD = "#22222B"
+BG_BEST = "#132A20"
+BORDER_BEST = "#1F5139"
+BG_BTN_SEC = "#1C1C24"
+BG_BTN_SEC_HOVER = "#282833"
+TEXT_MAIN = "#FAFAFA"
+TEXT_ROW = "#E4E4E7"
+TEXT_MUTED = "#8E8E99"
+TEXT_DIM = "#71717A"
+ACCENT_GREEN = "#22C55E"
+ACCENT_GREEN_HOVER = "#16A34A"
+ACCENT_GREEN_TEXT = "#4ADE80"
+ACCENT_AMBER = "#F59E0B"
+ACCENT_RED = "#EF4444"
 
 
 def set_windows_app_id() -> None:
@@ -40,132 +58,131 @@ def set_windows_app_id() -> None:
             pass
 
 
+def get_work_area() -> tuple[int, int, int, int]:
+    """Возвращает (left, top, right, bottom) рабочей области экрана без панели задач."""
+    if os.name == "nt":
+        try:
+            class RECT(ctypes.Structure):
+                _fields_ = [
+                    ("left", ctypes.c_long),
+                    ("top", ctypes.c_long),
+                    ("right", ctypes.c_long),
+                    ("bottom", ctypes.c_long),
+                ]
+
+            rect = RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                return (rect.left, rect.top, rect.right, rect.bottom)
+        except Exception:
+            pass
+    return (0, 0, 1920, 1040)
+
+
 # --------------------------------------------------------------------------- #
 # Палитра огоньков по уровням серии (1:1 как в мобильном TikTok)
 # --------------------------------------------------------------------------- #
 def get_streak_tier_palette(
     lit_today: bool, streak_num: int | None
 ) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int], tuple[int, int, int, int], str]:
-    """
-    Возвращает (outer_rgba, inner_rgba, core_rgba, text_hex) для огонька:
-    - Не горит сегодня -> серый огонёк (#7A8291)
-    - Горит сегодня:
-      * 200+ дн. -> фиолетовый (#B967FF)
-      * 100..199 дн. -> ярко-розовый (#FF3E9D)
-      * 30..99 дн. -> кораллово-красный (#FF5263)
-      * <30 дн. -> оранжево-золотой (#FF7A30)
-    """
     if not lit_today:
         return (
-            (114, 121, 136, 255),
-            (156, 163, 178, 255),
-            (205, 210, 222, 255),
-            "#828a99",
+            (113, 113, 122, 255),
+            (161, 161, 170, 255),
+            (212, 212, 216, 255),
+            "#71717A",
         )
 
     n = streak_num or 0
     if n >= 200:
-        # Фиолетовый (серия 200+ дней)
         return (
             (157, 78, 221, 255),
             (212, 132, 255, 255),
             (248, 225, 255, 255),
-            "#c77dff",
+            "#C77DFF",
         )
     if n >= 100:
-        # Ярко-розовый / маджента (серия 100–199 дней)
         return (
             (255, 38, 137, 255),
             (255, 118, 190, 255),
             (255, 228, 244, 255),
-            "#ff4da6",
+            "#FF4DA6",
         )
     if n >= 30:
-        # Красно-коралловый
         return (
             (255, 59, 92, 255),
             (255, 138, 101, 255),
             (255, 238, 225, 255),
-            "#ff5e78",
+            "#FF5E78",
         )
-    # Оранжево-золотой (базовый активный огонёк)
     return (
         (255, 98, 36, 255),
         (255, 195, 18, 255),
         (255, 246, 210, 255),
-        "#ff8f3d",
+        "#FF8F3D",
     )
 
 
 def _draw_flame_rgba(
     size: int = 128,
     bg_color: tuple[int, int, int, int] | None = None,
+    ring_color: tuple[int, int, int, int] | None = None,
     outer_color: tuple[int, int, int, int] = (255, 71, 87, 255),
     inner_color: tuple[int, int, int, int] = (255, 195, 18, 255),
     core_color: tuple[int, int, int, int] = (255, 245, 210, 255),
     badge_color: tuple[int, int, int, int] | None = None,
-    radius_ratio: float = 0.26,
 ) -> Image.Image:
-    """Векторная отрисовка огонька с 2x-суперсэмплингом."""
     ss = size * 2
     img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
     if bg_color is not None:
-        pad = int(ss * 0.04)
-        rad = int(ss * radius_ratio)
-        d.rounded_rectangle(
-            (pad, pad, ss - pad, ss - pad),
-            radius=rad,
-            fill=bg_color,
-        )
+        pad = int(ss * 0.05)
+        if ring_color is not None:
+            d.ellipse((pad, pad, ss - pad, ss - pad), fill=bg_color, outline=ring_color, width=max(2, ss // 16))
+        else:
+            d.rounded_rectangle((pad, pad, ss - pad, ss - pad), radius=int(ss * 0.25), fill=bg_color)
 
     def pt(x: float, y: float) -> tuple[int, int]:
         return (int(ss * x), int(ss * y))
 
-    # Силуэт огонька TikTok (плавная капля с двумя языками пламени)
     d.polygon(
         [
-            pt(0.53, 0.09),
-            pt(0.75, 0.35),
-            pt(0.81, 0.59),
-            pt(0.71, 0.83),
-            pt(0.50, 0.90),
-            pt(0.28, 0.83),
-            pt(0.19, 0.58),
-            pt(0.26, 0.36),
-            pt(0.37, 0.45),
+            pt(0.53, 0.14),
+            pt(0.73, 0.37),
+            pt(0.78, 0.59),
+            pt(0.69, 0.81),
+            pt(0.50, 0.87),
+            pt(0.31, 0.81),
+            pt(0.22, 0.59),
+            pt(0.28, 0.39),
+            pt(0.38, 0.47),
         ],
         fill=outer_color,
     )
-    d.ellipse((int(ss * 0.21), int(ss * 0.42), int(ss * 0.79), int(ss * 0.90)), fill=outer_color)
+    d.ellipse((int(ss * 0.24), int(ss * 0.44), int(ss * 0.76), int(ss * 0.87)), fill=outer_color)
 
-    # Внутреннее пламя
     d.polygon(
         [
-            pt(0.51, 0.28),
-            pt(0.67, 0.50),
-            pt(0.64, 0.77),
-            pt(0.50, 0.84),
-            pt(0.36, 0.77),
-            pt(0.33, 0.50),
+            pt(0.51, 0.31),
+            pt(0.65, 0.51),
+            pt(0.62, 0.76),
+            pt(0.50, 0.82),
+            pt(0.38, 0.76),
+            pt(0.35, 0.51),
         ],
         fill=inner_color,
     )
-    d.ellipse((int(ss * 0.33), int(ss * 0.52), int(ss * 0.67), int(ss * 0.86)), fill=inner_color)
-
-    # Светлое ядро
-    d.ellipse((int(ss * 0.42), int(ss * 0.64), int(ss * 0.58), int(ss * 0.84)), fill=core_color)
+    d.ellipse((int(ss * 0.35), int(ss * 0.53), int(ss * 0.65), int(ss * 0.83)), fill=inner_color)
+    d.ellipse((int(ss * 0.43), int(ss * 0.64), int(ss * 0.57), int(ss * 0.81)), fill=core_color)
 
     if badge_color is not None:
-        d.ellipse((int(ss * 0.65), int(ss * 0.65), int(ss * 0.96), int(ss * 0.96)), fill=(13, 15, 20, 255))
+        d.ellipse((int(ss * 0.65), int(ss * 0.65), int(ss * 0.96), int(ss * 0.96)), fill=(17, 17, 22, 255))
         d.ellipse((int(ss * 0.70), int(ss * 0.70), int(ss * 0.91), int(ss * 0.91)), fill=badge_color)
 
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def make_inline_flame_icon(lit_today: bool, streak_num: int | None, px: int = 18) -> ctk.CTkImage:
-    """Маленький огонёк без фона для отображения рядом с числом дней серии (как в TikTok: 🔥412 / ⚪565)."""
+def make_inline_flame_icon(lit_today: bool, streak_num: int | None, px: int = 16) -> ctk.CTkImage:
     outer, inner, core, _ = get_streak_tier_palette(lit_today, streak_num)
     pil_img = _draw_flame_rgba(
         size=px * 2,
@@ -173,18 +190,17 @@ def make_inline_flame_icon(lit_today: bool, streak_num: int | None, px: int = 18
         outer_color=outer,
         inner_color=inner,
         core_color=core,
-        badge_color=None,
     )
     return ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(px, px))
 
 
 def create_tray_flame_icon(status: str = "done") -> Image.Image:
-    """Иконка 64x64 для системного трея Windows."""
-    badge_colors = {
-        "done": (51, 224, 133, 255),
-        "pending": (255, 174, 43, 255),
-        "working": (84, 168, 255, 255),
-        "error": (255, 59, 92, 255),
+    """Круглая иконка 32x32 / 64x64 в стиле ZapretMenu (тёмный круг с цветным кольцом и огоньком)."""
+    ring_colors = {
+        "done": (34, 197, 94, 255),
+        "pending": (245, 158, 11, 255),
+        "working": (59, 130, 246, 255),
+        "error": (239, 68, 68, 255),
     }
     if status == "pending":
         outer, inner, core, _ = get_streak_tier_palette(False, None)
@@ -192,11 +208,11 @@ def create_tray_flame_icon(status: str = "done") -> Image.Image:
         outer, inner, core, _ = get_streak_tier_palette(True, 250)
     return _draw_flame_rgba(
         size=64,
-        bg_color=(17, 19, 26, 255),
+        bg_color=(17, 17, 22, 255),
+        ring_color=ring_colors.get(status, ring_colors["done"]),
         outer_color=outer,
         inner_color=inner,
         core_color=core,
-        badge_color=badge_colors.get(status, badge_colors["done"]),
     )
 
 
@@ -207,12 +223,11 @@ def ensure_app_ico(log_dir: Path) -> Path:
         outer, inner, core, _ = get_streak_tier_palette(True, 250)
         base = _draw_flame_rgba(
             size=256,
-            bg_color=(17, 19, 26, 255),
+            bg_color=(17, 17, 22, 255),
+            ring_color=(34, 197, 94, 255),
             outer_color=outer,
             inner_color=inner,
             core_color=core,
-            badge_color=None,
-            radius_ratio=0.25,
         )
         base.save(
             ico_path,
@@ -250,20 +265,20 @@ def get_friend_view_models(core) -> tuple[dict, dict, list[dict]]:
         _, _, _, flame_hex = get_streak_tier_palette(both_today, streak_num)
 
         if both_today:
-            status_text = "Огонёк горит • оба написали"
-            status_color = "#33e085"
+            status_text = "Горит сегодня • оба писали"
+            status_color = ACCENT_GREEN_TEXT
             short_tray = "🔥 горит сегодня"
         elif sent_me:
             status_text = "Отправлено сегодня • ждём ответа"
-            status_color = "#6e7787"
+            status_color = TEXT_MUTED
             short_tray = "⚪ отправлено (ждём друга)"
         elif sent_peer:
-            status_text = "Друг написал • ждёт твоего ответа"
-            status_color = "#ffae2b"
+            status_text = "Друг писал • ждёт тебя"
+            status_color = ACCENT_AMBER
             short_tray = "⏳ ждёт твоего ответа"
         else:
-            status_text = "Сегодня ещё не отправлено"
-            status_color = "#555d6b"
+            status_text = "Сегодня не отправлено"
+            status_color = TEXT_DIM
             short_tray = "⚪ не отправлено"
 
         items.append(
@@ -295,17 +310,8 @@ def build_tray_tooltip(cfg: dict, state: dict, items: list[dict], busy_text: str
         return "TikTok Streak\nСписок друзей пуст"[:127]
 
     done_cnt = sum(1 for i in items if i["sent_me"])
-    lit_list = [i["username"] for i in items if i["both_today"]]
-    wait_list = [i["username"] for i in items if not i["both_today"]]
-
-    lines = [f"TikTok Streak • Отпр: {done_cnt}/{total} • Горят: {len(lit_list)}/{total}"]
-    if lit_list:
-        lines.append("🔥 " + ", ".join(lit_list))
-    if wait_list:
-        lines.append("⚪ " + ", ".join(wait_list))
-
-    text = "\n".join(lines)
-    return (text[:124] + "...") if len(text) > 127 else text
+    lit_cnt = sum(1 for i in items if i["both_today"])
+    return f"TikTok Streak: {done_cnt}/{total} отпр. (горят: {lit_cnt})"[:127]
 
 
 def is_autostart_enabled() -> bool:
@@ -320,13 +326,11 @@ def is_autostart_enabled() -> bool:
 
 
 def is_profile_logged_in(core) -> bool:
-    """Проверяет, сохранён ли профиль браузера с сессией TikTok."""
     d = core.PROFILE_DIR
     return d.exists() and any(d.iterdir())
 
 
 def sort_friend_items(items: list[dict], sort_mode: str) -> list[dict]:
-    """Сортирует список друзей по выбранному критерию."""
     if sort_mode == "Недавние":
         return sorted(
             items,
@@ -351,9 +355,12 @@ def sort_friend_items(items: list[dict], sort_mode: str) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- #
-# Минималистичное окно и трей
+# Трей-флайаут в стиле ZapretMenu.cs
 # --------------------------------------------------------------------------- #
 class StreakTrayApp:
+    WIDTH = 420
+    HEIGHT = 590
+
     def __init__(self, core, start_visible: bool = False):
         set_windows_app_id()
         self.core = core
@@ -362,31 +369,43 @@ class StreakTrayApp:
         self.busy_text: str = ""
         self._busy_lock = threading.Lock()
         self._stopping = False
+        self._modal_open = False
         self.tray_icon: pystray.Icon | None = None
 
         ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("blue")
+        ctk.set_default_color_theme("green")
 
         self.root = ctk.CTk()
         self.root.title("TikTok Streak")
-        self.root.geometry("560x540")
-        self.root.minsize(500, 460)
-        self.root.configure(fg_color="#0b0c10")
+        self.root.configure(fg_color=BG_ROOT)
+        self.root.overrideredirect(True)  # Без стандартной рамки Windows — чистый флайаут над треем
+        self.root.attributes("-topmost", True)
 
         self.ico_path = ensure_app_ico(self.core.LOG_DIR)
         self._apply_window_icon()
-        self.root.after(250, self._apply_window_icon)
-        self.root.after(600, self._apply_window_icon)
 
-        self._brand_flame = make_inline_flame_icon(True, 250, px=22)
-
-        self.root.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
+        # Круглый логотип-бейдж в шапке (как в ZapretMenu)
+        logo_pil = _draw_flame_rgba(
+            size=36,
+            bg_color=(24, 34, 29, 255),
+            ring_color=(34, 197, 94, 255),
+            outer_color=(199, 125, 255, 255),
+            inner_color=(240, 170, 255, 255),
+        )
+        self._header_logo = ctk.CTkImage(light_image=logo_pil, dark_image=logo_pil, size=(18, 18))
 
         self._build_ui()
+        self._position_near_tray()
         self.refresh_ui()
+
+        # Закрытие флайаута по Esc и при клике мимо окна (если не открыто модальное окно и не идёт отправка)
+        self.root.bind("<Escape>", lambda _e: self.hide_to_tray())
+        self.root.bind("<FocusOut>", self._on_focus_out)
 
         if not start_visible:
             self.root.withdraw()
+        else:
+            self.root.after(50, self.show_window)
 
         self._start_tray_icon()
 
@@ -399,17 +418,30 @@ class StreakTrayApp:
         try:
             if self.ico_path.exists():
                 self.root.iconbitmap(default=str(self.ico_path))
-                self.root.iconbitmap(str(self.ico_path))
-            outer, inner, core, _ = get_streak_tier_palette(True, 250)
-            pil_icon = _draw_flame_rgba(
-                size=64,
-                bg_color=(17, 19, 26, 255),
-                outer_color=outer,
-                inner_color=inner,
-                core_color=core,
-            )
+            pil_icon = create_tray_flame_icon("done")
             self._tk_photo_icon = ImageTk.PhotoImage(pil_icon)
             self.root.wm_iconphoto(True, self._tk_photo_icon)
+        except Exception:
+            pass
+
+    def _position_near_tray(self) -> None:
+        _, _, wa_right, wa_bottom = get_work_area()
+        x = max(12, wa_right - self.WIDTH - 12)
+        y = max(12, wa_bottom - self.HEIGHT - 12)
+        self.root.geometry(f"{self.WIDTH}x{self.HEIGHT}+{x}+{y}")
+
+    def _on_focus_out(self, _event=None) -> None:
+        if self._modal_open or self._busy_lock.locked():
+            return
+        # Даём 120мс, чтобы фокус успел перейти на дочерний виджет внутри того же окна
+        self.root.after(120, self._check_hide_if_unfocused)
+
+    def _check_hide_if_unfocused(self) -> None:
+        if self._modal_open or self._busy_lock.locked():
+            return
+        try:
+            if self.root.focus_displayof() is None:
+                self.hide_to_tray()
         except Exception:
             pass
 
@@ -444,13 +476,13 @@ class StreakTrayApp:
             friend_menu_items.append(pystray.MenuItem("Нет добавленных друзей", None, enabled=False))
 
         return pystray.Menu(
-            pystray.MenuItem("Открыть TikTok Streak", self._on_tray_open, default=True),
+            pystray.MenuItem("Открыть", self._on_tray_open, default=True),
             pystray.MenuItem(header_label, None, enabled=False),
             pystray.Menu.SEPARATOR,
             *friend_menu_items,
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Отправить сейчас", self._on_tray_send_now),
-            pystray.MenuItem("Обновить статусы (Scan)", self._on_tray_scan),
+            pystray.MenuItem("Обновить статусы", self._on_tray_scan),
             pystray.MenuItem("Открыть лог", self._on_tray_open_log),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Выход", self._on_tray_quit),
@@ -491,7 +523,7 @@ class StreakTrayApp:
             pass
 
     def _on_tray_open(self, icon=None, item=None) -> None:
-        self.root.after(0, self.show_window)
+        self.root.after(0, self.toggle_flyout)
 
     def _on_tray_send_now(self, icon=None, item=None) -> None:
         self.root.after(0, lambda: self.trigger_send(force_all=False))
@@ -508,117 +540,206 @@ class StreakTrayApp:
         self.root.after(0, self.quit_app)
 
     # ------------------------------------------------------------------ #
-    # Минималистичный интерфейс (в стиле Входящих TikTok)
+    # Построение интерфейса 1:1 в стиле ZapretMenu.cs
     # ------------------------------------------------------------------ #
     def _build_ui(self) -> None:
-        # 1. Компактная шапка
-        top = ctk.CTkFrame(self.root, fg_color="transparent")
-        top.pack(fill="x", padx=20, pady=(16, 10))
+        shell = ctk.CTkFrame(
+            self.root,
+            fg_color=BG_ROOT,
+            border_color=BORDER_ROOT,
+            border_width=1,
+            corner_radius=14,
+        )
+        shell.pack(fill="both", expand=True)
 
-        left_hdr = ctk.CTkFrame(top, fg_color="transparent")
-        left_hdr.pack(side="left")
+        # 1. Header
+        header = ctk.CTkFrame(shell, fg_color="transparent")
+        header.pack(fill="x", padx=16, pady=(14, 10))
 
-        title_line = ctk.CTkFrame(left_hdr, fg_color="transparent")
-        title_line.pack(anchor="w")
+        title_left = ctk.CTkFrame(header, fg_color="transparent")
+        title_left.pack(side="left")
 
-        ctk.CTkLabel(title_line, text="", image=self._brand_flame).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(title_left, text="", image=self._header_logo).pack(side="left", padx=(0, 8))
         ctk.CTkLabel(
-            title_line,
+            title_left,
             text="TikTok Streak",
-            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
-            text_color="#f5f7fa",
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            text_color=TEXT_MAIN,
         ).pack(side="left")
 
-        self.summary_lbl = ctk.CTkLabel(
-            left_hdr,
-            text="Отправлено: 0/0  •  Горят: 0/0",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color="#6e7787",
+        self.account_btn = ctk.CTkButton(
+            title_left,
+            text="Вход: Ок",
+            height=22,
+            width=72,
+            corner_radius=6,
+            fg_color=BG_BTN_SEC,
+            hover_color=BG_BTN_SEC_HOVER,
+            text_color=TEXT_MUTED,
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            command=self.trigger_login,
         )
-        self.summary_lbl.pack(anchor="w", pady=(2, 0))
+        self.account_btn.pack(side="left", padx=(8, 0))
 
-        right_hdr = ctk.CTkFrame(top, fg_color="transparent")
-        right_hdr.pack(side="right")
+        title_right = ctk.CTkFrame(header, fg_color="transparent")
+        title_right.pack(side="right")
 
-        self.scan_btn = ctk.CTkButton(
-            right_hdr,
-            text="Обновить",
-            width=88,
-            height=32,
-            corner_radius=8,
-            fg_color="#161922",
-            hover_color="#202532",
-            text_color="#c9d1d9",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+        self.refresh_btn = ctk.CTkButton(
+            title_right,
+            text="↻",
+            width=28,
+            height=24,
+            corner_radius=6,
+            fg_color=BG_ROOT,
+            hover_color="#20202A",
+            text_color=TEXT_MUTED,
+            font=ctk.CTkFont(family="Segoe UI", size=14),
             command=lambda: self.trigger_scan(open_import_modal=False),
         )
-        self.scan_btn.pack(side="left", padx=(0, 8))
+        self.refresh_btn.pack(side="left", padx=(0, 2))
+
+        ctk.CTkButton(
+            title_right,
+            text="×",
+            width=28,
+            height=24,
+            corner_radius=6,
+            fg_color=BG_ROOT,
+            hover_color="#20202A",
+            text_color=TEXT_MUTED,
+            font=ctk.CTkFont(family="Segoe UI", size=16),
+            command=self.hide_to_tray,
+        ).pack(side="left")
+
+        # 2. Hero Status Card
+        hero = ctk.CTkFrame(
+            shell,
+            fg_color=BG_CARD,
+            border_color=BORDER_ROOT,
+            border_width=1,
+            corner_radius=11,
+        )
+        hero.pack(fill="x", padx=16, pady=(0, 10))
+
+        hero_inner = ctk.CTkFrame(hero, fg_color="transparent")
+        hero_inner.pack(fill="x", padx=14, pady=12)
+
+        hero_left = ctk.CTkFrame(hero_inner, fg_color="transparent")
+        hero_left.pack(side="left")
+
+        status_row = ctk.CTkFrame(hero_left, fg_color="transparent")
+        status_row.pack(anchor="w")
+
+        self._status_dot = ctk.CTkFrame(status_row, width=8, height=8, corner_radius=4, fg_color=ACCENT_AMBER)
+        self._status_dot.pack(side="left", padx=(0, 7))
+        self._status_dot.pack_propagate(False)
+
+        self._status_lbl = ctk.CTkLabel(
+            status_row,
+            text="ПРОВЕРКА...",
+            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
+            text_color=TEXT_MUTED,
+        )
+        self._status_lbl.pack(side="left")
+
+        self._hero_val_lbl = ctk.CTkLabel(
+            hero_left,
+            text="0 / 0  •  Горят: 0",
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            text_color=TEXT_MAIN,
+        )
+        self._hero_val_lbl.pack(anchor="w", pady=(2, 0))
 
         self.send_btn = ctk.CTkButton(
-            right_hdr,
+            hero_inner,
             text="Отправить",
+            height=30,
             width=98,
-            height=32,
             corner_radius=8,
-            fg_color="#ff2e63",
-            hover_color="#ff4777",
-            text_color="#ffffff",
+            fg_color=ACCENT_GREEN,
+            hover_color=ACCENT_GREEN_HOVER,
+            text_color="#090D16",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             command=lambda: self.trigger_send(force_all=False),
         )
-        self.send_btn.pack(side="left")
+        self.send_btn.pack(side="right")
 
-        # 2. Тонкая панель сортировки над списком
-        sort_bar = ctk.CTkFrame(self.root, fg_color="transparent")
-        sort_bar.pack(fill="x", padx=20, pady=(0, 6))
+        # 3. Primary CTA ("Найти друзей с огоньками") + Progress bar + Caption
+        cta_wrap = ctk.CTkFrame(shell, fg_color="transparent")
+        cta_wrap.pack(fill="x", padx=16, pady=(0, 8))
 
-        ctk.CTkLabel(
-            sort_bar,
+        self.scan_btn = ctk.CTkButton(
+            cta_wrap,
+            text="Сверить и найти друзей с огоньками",
+            height=34,
+            corner_radius=9,
+            fg_color=ACCENT_GREEN,
+            hover_color=ACCENT_GREEN_HOVER,
+            text_color="#090D16",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            command=lambda: self.trigger_scan(open_import_modal=True),
+        )
+        self.scan_btn.pack(fill="x")
+
+        self._progress = ctk.CTkProgressBar(
+            cta_wrap,
+            height=3,
+            corner_radius=2,
+            fg_color="#1E1E28",
+            progress_color=ACCENT_GREEN,
+        )
+        self._progress.pack(fill="x", pady=(8, 4))
+        self._progress.set(0)
+
+        # Сортировка прямо под полоской
+        sort_row = ctk.CTkFrame(cta_wrap, fg_color="transparent")
+        sort_row.pack(fill="x", pady=(2, 0))
+
+        self._caption_lbl = ctk.CTkLabel(
+            sort_row,
             text="Сортировка:",
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color="#6e7787",
-        ).pack(side="left", padx=(0, 8))
+            text_color="#6B7280",
+        )
+        self._caption_lbl.pack(side="left", padx=(0, 6))
 
         self.sort_seg = ctk.CTkSegmentedButton(
-            sort_bar,
+            sort_row,
             values=["Недавние", "По серии", "По имени", "Не горят"],
-            height=24,
-            corner_radius=7,
-            fg_color="#12141c",
-            selected_color="#232838",
-            selected_hover_color="#2d3448",
-            unselected_color="#12141c",
-            unselected_hover_color="#1a1d28",
-            text_color="#c9d1d9",
+            height=22,
+            corner_radius=6,
+            fg_color=BG_CARD,
+            selected_color="#272732",
+            selected_hover_color="#323240",
+            unselected_color=BG_CARD,
+            unselected_hover_color=BG_CARD_HOVER,
+            text_color=TEXT_ROW,
             font=ctk.CTkFont(family="Segoe UI", size=11),
             command=self._on_sort_change,
         )
-        self.sort_seg.pack(side="left")
+        self.sort_seg.pack(side="left", fill="x", expand=True)
 
-        # 3. Чистый список друзей (занимает всё основное пространство)
+        # 4. Scrollable Friends List
         self.friends_scroll = ctk.CTkScrollableFrame(
-            self.root,
-            fg_color="#0b0c10",
+            shell,
+            fg_color=BG_ROOT,
             corner_radius=0,
         )
-        self.friends_scroll.pack(fill="both", expand=True, padx=14, pady=(0, 6))
+        self.friends_scroll.pack(fill="both", expand=True, padx=12, pady=(4, 4))
 
-        # 3. Нижняя минималистичная полоса добавления и настроек
-        bottom = ctk.CTkFrame(self.root, fg_color="#12141c", corner_radius=12)
-        bottom.pack(fill="x", padx=18, pady=(0, 14))
-
-        # Строка 1 нижней панели: добавление друга
-        add_bar = ctk.CTkFrame(bottom, fg_color="transparent")
-        add_bar.pack(fill="x", padx=12, pady=(10, 6))
+        # 5. Быстрое добавление друга
+        add_bar = ctk.CTkFrame(shell, fg_color="transparent")
+        add_bar.pack(fill="x", padx=16, pady=(2, 4))
 
         self.add_user_entry = ctk.CTkEntry(
             add_bar,
             placeholder_text="+ @username друга...",
-            height=28,
+            height=26,
             corner_radius=7,
-            fg_color="#0b0c10",
+            fg_color=BG_CARD,
             border_width=1,
-            border_color="#1e2230",
+            border_color=BORDER_CARD,
+            text_color=TEXT_ROW,
             font=ctk.CTkFont(family="Segoe UI", size=12),
         )
         self.add_user_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -627,110 +748,85 @@ class StreakTrayApp:
         ctk.CTkButton(
             add_bar,
             text="Добавить",
-            width=78,
-            height=28,
+            width=74,
+            height=26,
             corner_radius=7,
-            fg_color="#1c202c",
-            hover_color="#272d3d",
-            text_color="#d9e2f2",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            command=self._add_friend_from_entry,
-        ).pack(side="left", padx=(0, 6))
-
-        ctk.CTkButton(
-            add_bar,
-            text="Найти в TikTok",
-            width=105,
-            height=28,
-            corner_radius=7,
-            fg_color="#1c202c",
-            hover_color="#272d3d",
-            text_color="#9aa5b8",
+            fg_color=BG_BTN_SEC,
+            hover_color=BG_BTN_SEC_HOVER,
+            text_color=TEXT_ROW,
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            command=lambda: self.trigger_scan(open_import_modal=True),
+            command=self._add_friend_from_entry,
         ).pack(side="left")
 
-        # Строка 2 нижней панели: расписание, автозапуск, вход, лог
-        settings_bar = ctk.CTkFrame(bottom, fg_color="transparent")
-        settings_bar.pack(fill="x", padx=12, pady=(2, 10))
+        # 6. Footer (Автозапуск, время, лог, выход)
+        footer = ctk.CTkFrame(shell, fg_color="transparent")
+        footer.pack(fill="x", padx=16, pady=(4, 12))
+
+        self.autostart_btn = ctk.CTkButton(
+            footer,
+            text="Автозапуск: —",
+            width=106,
+            height=22,
+            corner_radius=6,
+            fg_color=BG_ROOT,
+            hover_color="#20202A",
+            text_color=TEXT_DIM,
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            command=self._toggle_autostart,
+        )
+        self.autostart_btn.pack(side="left")
 
         ctk.CTkLabel(
-            settings_bar,
-            text="Автоотправка в",
+            footer,
+            text="в",
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color="#8b95a7",
-        ).pack(side="left", padx=(0, 6))
+            text_color=TEXT_DIM,
+        ).pack(side="left", padx=(2, 4))
 
         self.time_entry = ctk.CTkEntry(
-            settings_bar,
-            width=58,
-            height=24,
+            footer,
+            width=48,
+            height=22,
             corner_radius=6,
-            fg_color="#0b0c10",
+            fg_color=BG_CARD,
             border_width=1,
-            border_color="#252a3a",
-            text_color="#f0f3f8",
+            border_color=BORDER_CARD,
+            text_color=TEXT_ROW,
             justify="center",
-            font=ctk.CTkFont(family="Consolas", size=12, weight="bold"),
+            font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
         )
-        self.time_entry.pack(side="left", padx=(0, 4))
+        self.time_entry.pack(side="left")
         self.time_entry.bind("<Return>", lambda _e: self._save_send_time())
         self.time_entry.bind("<FocusOut>", lambda _e: self._save_send_time())
 
         ctk.CTkButton(
-            settings_bar,
-            text="Ок",
-            width=34,
-            height=24,
+            footer,
+            text="Выход",
+            width=52,
+            height=22,
             corner_radius=6,
-            fg_color="#1c202c",
-            hover_color="#272d3d",
-            text_color="#9aa5b8",
-            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            command=self._save_send_time,
-        ).pack(side="left", padx=(0, 14))
-
-        self.autostart_switch = ctk.CTkSwitch(
-            settings_bar,
-            text="Автозапуск",
-            width=36,
-            height=18,
+            fg_color=BG_ROOT,
+            hover_color="#20202A",
+            text_color=TEXT_DIM,
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color="#8b95a7",
-            progress_color="#33e085",
-            command=self._toggle_autostart,
-        )
-        self.autostart_switch.pack(side="left")
-
-        ctk.CTkButton(
-            settings_bar,
-            text="Лог",
-            width=46,
-            height=24,
-            corner_radius=6,
-            fg_color="transparent",
-            hover_color="#1c202c",
-            text_color="#6e7787",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            command=self._on_tray_open_log,
+            command=self.quit_app,
         ).pack(side="right")
 
-        self.account_btn = ctk.CTkButton(
-            settings_bar,
-            text="● Вход выполнен",
-            width=118,
-            height=24,
+        ctk.CTkButton(
+            footer,
+            text="Лог",
+            width=40,
+            height=22,
             corner_radius=6,
-            fg_color="#13221c",
-            hover_color="#192e25",
-            text_color="#33e085",
+            fg_color=BG_ROOT,
+            hover_color="#20202A",
+            text_color=TEXT_DIM,
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            command=self.trigger_login,
-        )
-        self.account_btn.pack(side="right", padx=(0, 6))
+            command=self._on_tray_open_log,
+        ).pack(side="right", padx=(0, 2))
 
     # ------------------------------------------------------------------ #
-    # Обновление списка
+    # Обновление UI
     # ------------------------------------------------------------------ #
     def refresh_ui(self) -> None:
         cfg, state, items = get_friend_view_models(self.core)
@@ -739,40 +835,53 @@ class StreakTrayApp:
         lit_cnt = sum(1 for i in items if i["both_today"])
 
         if self.busy_text:
-            self.summary_lbl.configure(text=self.busy_text, text_color="#54a8ff")
+            self._status_dot.configure(fg_color=ACCENT_AMBER)
+            self._status_lbl.configure(text=self.busy_text.upper(), text_color=ACCENT_AMBER)
             self.send_btn.configure(state="disabled")
             self.scan_btn.configure(state="disabled")
+            self.refresh_btn.configure(state="disabled")
+            self._progress.set(0.5)
         else:
-            self.summary_lbl.configure(
-                text=f"Отправлено сегодня: {done_cnt}/{total}   •   Горят: {lit_cnt}/{total}",
-                text_color="#7d8594",
-            )
             self.send_btn.configure(state="normal")
             self.scan_btn.configure(state="normal")
+            self.refresh_btn.configure(state="normal")
+            self._progress.set(done_cnt / total if total > 0 else 0)
+
+            if total > 0 and done_cnt == total:
+                self._status_dot.configure(fg_color=ACCENT_GREEN)
+                self._status_lbl.configure(text="ОТПРАВЛЕНО", text_color=ACCENT_GREEN)
+                self.send_btn.configure(
+                    text="Дослать",
+                    fg_color="#272732",
+                    hover_color="#323240",
+                    text_color=TEXT_ROW,
+                )
+            else:
+                self._status_dot.configure(fg_color=ACCENT_AMBER)
+                self._status_lbl.configure(text="ОЖИДАНИЕ", text_color=ACCENT_AMBER)
+                self.send_btn.configure(
+                    text="Отправить",
+                    fg_color=ACCENT_GREEN,
+                    hover_color=ACCENT_GREEN_HOVER,
+                    text_color="#090D16",
+                )
+
+        self._hero_val_lbl.configure(text=f"{done_cnt} / {total}  •  Горят: {lit_cnt}")
 
         if self.root.focus_get() != getattr(self.time_entry, "_entry", None):
             self.time_entry.delete(0, "end")
             self.time_entry.insert(0, cfg.get("send_time", "12:00"))
 
-        if is_autostart_enabled():
-            self.autostart_switch.select()
-        else:
-            self.autostart_switch.deselect()
+        auto_on = is_autostart_enabled()
+        self.autostart_btn.configure(
+            text="Автозапуск: Вкл" if auto_on else "Автозапуск: Выкл",
+            text_color=ACCENT_GREEN if auto_on else TEXT_DIM,
+        )
 
         if is_profile_logged_in(self.core):
-            self.account_btn.configure(
-                text="● Вход выполнен",
-                fg_color="#13221c",
-                hover_color="#192e25",
-                text_color="#33e085",
-            )
+            self.account_btn.configure(text="Вход: Ок", text_color=ACCENT_GREEN_TEXT)
         else:
-            self.account_btn.configure(
-                text="● Войти в TikTok",
-                fg_color="#2a161b",
-                hover_color="#3b1d25",
-                text_color="#ff5e78",
-            )
+            self.account_btn.configure(text="Войти", text_color=ACCENT_RED)
 
         sort_mode = cfg.get("sort_by", "Недавние")
         if sort_mode not in ("Недавние", "По серии", "По имени", "Не горят"):
@@ -786,11 +895,11 @@ class StreakTrayApp:
         if not sorted_items:
             ctk.CTkLabel(
                 self.friends_scroll,
-                text="Список друзей пуст.\nНажми «Найти в TikTok» внизу или добавь @username.",
-                font=ctk.CTkFont(family="Segoe UI", size=13),
-                text_color="#555d6b",
+                text="Список пуст — нажми кнопку выше,\nчтобы найти друзей с огоньками.",
+                font=ctk.CTkFont(family="Segoe UI", size=12),
+                text_color=TEXT_DIM,
                 justify="center",
-            ).pack(pady=60)
+            ).pack(pady=40)
         else:
             for it in sorted_items:
                 self._render_friend_row(it)
@@ -798,16 +907,18 @@ class StreakTrayApp:
         self.update_tray()
 
     def _render_friend_row(self, it: dict) -> None:
+        is_lit = it["both_today"]
         row = ctk.CTkFrame(
             self.friends_scroll,
-            fg_color="#12141c",
-            corner_radius=11,
+            fg_color=BG_BEST if is_lit else BG_CARD,
+            border_color=BORDER_BEST if is_lit else BORDER_CARD,
+            border_width=1,
+            corner_radius=8,
         )
-        row.pack(fill="x", padx=4, pady=3)
+        row.pack(fill="x", padx=2, pady=(0, 5))
 
-        # Левая колонка: Ник + Иконка огонька (серая если не горит, цветная по уровню серии если горит!) + Число дней
         info = ctk.CTkFrame(row, fg_color="transparent")
-        info.pack(side="left", fill="x", expand=True, padx=14, pady=9)
+        info.pack(side="left", fill="x", expand=True, padx=11, pady=8)
 
         top_line = ctk.CTkFrame(info, fg_color="transparent")
         top_line.pack(anchor="w")
@@ -815,80 +926,72 @@ class StreakTrayApp:
         ctk.CTkLabel(
             top_line,
             text=it["nickname"],
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
-            text_color="#f0f3f8",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text_color=ACCENT_GREEN_TEXT if is_lit else TEXT_ROW,
         ).pack(side="left")
 
-        if it["nickname"].lower() != it["username"].lower():
-            ctk.CTkLabel(
-                top_line,
-                text=f"  @{it['username']}",
-                font=ctk.CTkFont(family="Segoe UI", size=12),
-                text_color="#596170",
-            ).pack(side="left")
-
-        # Огонёк + количество дней серии прямо возле имени (как в мобильном TikTok)
-        flame_img = make_inline_flame_icon(it["both_today"], it["streak_num"], px=17)
+        flame_img = make_inline_flame_icon(is_lit, it["streak_num"], px=15)
         flame_lbl = ctk.CTkLabel(top_line, text="", image=flame_img, cursor="hand2")
-        flame_lbl.pack(side="left", padx=(8, 2))
+        flame_lbl.pack(side="left", padx=(6, 2))
 
         num_text = str(it["streak_num"]) if it["streak_num"] else "—"
         num_lbl = ctk.CTkLabel(
             top_line,
             text=num_text,
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
             text_color=it["flame_hex"],
             cursor="hand2",
         )
         num_lbl.pack(side="left")
 
-        # Клик по числу серии позволяет быстро подправить количество дней, если нужно
         u = it["username"]
         cur_num = it["streak_num"]
         flame_lbl.bind("<Button-1>", lambda _e, user=u, n=cur_num: self._prompt_streak_num(user, n))
         num_lbl.bind("<Button-1>", lambda _e, user=u, n=cur_num: self._prompt_streak_num(user, n))
 
-        # Подпись статуса под именем
         ctk.CTkLabel(
             info,
-            text=it["status_text"],
-            font=ctk.CTkFont(family="Segoe UI", size=12),
+            text=f"@{u}  •  {it['status_text']}",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=it["status_color"],
-        ).pack(anchor="w", pady=(1, 0))
+        ).pack(anchor="w")
 
-        # Правая часть: минималистичные кнопки
         ctk.CTkButton(
             row,
             text="×",
-            width=26,
-            height=26,
+            width=24,
+            height=24,
             corner_radius=6,
             fg_color="transparent",
-            hover_color="#261822",
-            text_color="#555d6b",
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            hover_color="#2A1C22",
+            text_color=TEXT_DIM,
+            font=ctk.CTkFont(family="Segoe UI", size=13),
             command=lambda username=u: self._remove_friend(username),
-        ).pack(side="right", padx=(2, 10))
+        ).pack(side="right", padx=(2, 8))
 
         ctk.CTkButton(
             row,
-            text="Отправить",
-            width=80,
-            height=26,
+            text="Шли",
+            width=44,
+            height=24,
             corner_radius=6,
-            fg_color="#1a1d28",
-            hover_color="#252a3a",
-            text_color="#9aa5b8",
+            fg_color=BG_BTN_SEC,
+            hover_color=BG_BTN_SEC_HOVER,
+            text_color=TEXT_MUTED,
             font=ctk.CTkFont(family="Segoe UI", size=11),
             command=lambda username=u: self.trigger_send_only(username),
         ).pack(side="right", padx=2)
 
     def _prompt_streak_num(self, username: str, current_num: int | None) -> None:
-        dlg = ctk.CTkInputDialog(
-            text=f"Укажи текущее количество дней огонька с @{username}:",
-            title="Дни серии",
-        )
-        val = dlg.get_input()
+        self._modal_open = True
+        try:
+            dlg = ctk.CTkInputDialog(
+                text=f"Укажи текущее количество дней огонька с @{username}:",
+                title="Дни серии",
+            )
+            val = dlg.get_input()
+        finally:
+            self._modal_open = False
         if val is None:
             return
         val = val.strip()
@@ -929,7 +1032,7 @@ class StreakTrayApp:
     def _toggle_autostart(self) -> None:
         if os.name != "nt":
             return
-        if self.autostart_switch.get() == 1:
+        if not is_autostart_enabled():
             if getattr(sys, "frozen", False):
                 cmd = f'"{sys.executable}" daemon'
             else:
@@ -1002,7 +1105,7 @@ class StreakTrayApp:
 
     def trigger_send(self, force_all: bool = False) -> None:
         self._run_in_bg(
-            "Отправка огоньков...",
+            "Отправка...",
             lambda: self.core.cmd_run(
                 Namespace(force=True, dry_run=False, only=None, respect_chat_history=not force_all)
             ),
@@ -1017,7 +1120,15 @@ class StreakTrayApp:
         )
 
     def trigger_login(self) -> None:
-        self._run_in_bg("Вход в TikTok в браузере...", lambda: self.core.cmd_login(Namespace()))
+        self._modal_open = True
+
+        def do_login():
+            try:
+                self.core.cmd_login(Namespace())
+            finally:
+                self._modal_open = False
+
+        self._run_in_bg("Вход в TikTok...", do_login)
 
     def trigger_scan(self, open_import_modal: bool = True) -> None:
         def do_scan():
@@ -1025,7 +1136,7 @@ class StreakTrayApp:
             if open_import_modal and chats:
                 self.root.after(0, lambda: self._show_scan_results_modal(chats))
 
-        self._run_in_bg("Обновление чатов из TikTok...", do_scan)
+        self._run_in_bg("Сверка чатов...", do_scan)
 
     def _show_scan_results_modal(self, chats: list[dict]) -> None:
         cfg = self.core.load_config(required=False)
@@ -1034,20 +1145,28 @@ class StreakTrayApp:
         if not valid:
             return
 
+        self._modal_open = True
         win = ctk.CTkToplevel(self.root)
         win.title("Чаты TikTok")
-        win.geometry("520x460")
-        win.configure(fg_color="#0b0c10")
+        win.geometry("460x440")
+        win.configure(fg_color=BG_ROOT)
         win.attributes("-topmost", True)
+
+        def on_close():
+            self._modal_open = False
+            win.destroy()
+            self.show_window()
+
+        win.protocol("WM_DELETE_WINDOW", on_close)
 
         ctk.CTkLabel(
             win,
-            text="Выбери друзей для добавления в список:",
+            text="Выбери друзей для добавления:",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color="#f0f3f8",
+            text_color=TEXT_MAIN,
         ).pack(anchor="w", padx=16, pady=(14, 6))
 
-        scroll = ctk.CTkScrollableFrame(win, fg_color="#12141c", corner_radius=10)
+        scroll = ctk.CTkScrollableFrame(win, fg_color=BG_CARD, corner_radius=10)
         scroll.pack(fill="both", expand=True, padx=16, pady=6)
 
         checks: list[tuple[str, ctk.CTkCheckBox]] = []
@@ -1057,16 +1176,16 @@ class StreakTrayApp:
             is_streak = bool(c.get("has_streak_interaction")) or bool(c.get("streak_num")) or c.get("days_since_last_msg", 99) <= 3
             num_txt = f" • {c['streak_num']} дн." if c.get("streak_num") else ""
 
-            row = ctk.CTkFrame(scroll, fg_color="#171a24", corner_radius=8)
+            row = ctk.CTkFrame(scroll, fg_color="#1F1F28", corner_radius=8)
             row.pack(fill="x", padx=4, pady=3)
 
             cb = ctk.CTkCheckBox(
                 row,
                 text=f"{c.get('nickname', u)} (@{u}){num_txt}",
                 font=ctk.CTkFont(family="Segoe UI", size=12),
-                text_color="#33e085" if already else "#f0f3f8",
+                text_color=ACCENT_GREEN_TEXT if already else TEXT_MAIN,
             )
-            cb.pack(anchor="w", padx=10, pady=8)
+            cb.pack(anchor="w", padx=10, pady=7)
             if already or is_streak:
                 cb.select()
             if already:
@@ -1084,7 +1203,7 @@ class StreakTrayApp:
                     cur_set.add(u)
             with self.core.CONFIG_PATH.open("w", encoding="utf-8") as f:
                 json.dump(cfg_now, f, ensure_ascii=False, indent=2)
-            win.destroy()
+            on_close()
             self.refresh_ui()
 
         btn_bar = ctk.CTkFrame(win, fg_color="transparent")
@@ -1093,10 +1212,10 @@ class StreakTrayApp:
         ctk.CTkButton(
             btn_bar,
             text="Добавить",
-            width=100,
-            fg_color="#33e085",
-            hover_color="#28bd6e",
-            text_color="#0b0c10",
+            width=96,
+            fg_color=ACCENT_GREEN,
+            hover_color=ACCENT_GREEN_HOVER,
+            text_color="#090D16",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             command=apply_selected,
         ).pack(side="right", padx=(8, 0))
@@ -1105,13 +1224,13 @@ class StreakTrayApp:
             btn_bar,
             text="Закрыть",
             width=80,
-            fg_color="#1c202c",
-            hover_color="#272d3d",
-            command=win.destroy,
+            fg_color=BG_BTN_SEC,
+            hover_color=BG_BTN_SEC_HOVER,
+            command=on_close,
         ).pack(side="right")
 
     # ------------------------------------------------------------------ #
-    # Фоновый цикл демона и трей
+    # Фоновый цикл демона и управление флайаутом
     # ------------------------------------------------------------------ #
     def _background_daemon_loop(self) -> None:
         while not self._stopping:
@@ -1148,11 +1267,16 @@ class StreakTrayApp:
             self.show_window()
         self.root.after(1500, self._periodic_tick)
 
+    def toggle_flyout(self) -> None:
+        if self.root.state() == "normal" and self.root.winfo_viewable():
+            self.hide_to_tray()
+        else:
+            self.show_window()
+
     def show_window(self) -> None:
+        self._position_near_tray()
         self.refresh_ui()
         self.root.deiconify()
-        self.root.state("normal")
-        self._apply_window_icon()
         self.root.lift()
         self.root.focus_force()
 

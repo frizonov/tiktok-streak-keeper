@@ -5,7 +5,7 @@
 > **TikTok Auto Streak Bot for Windows** — keep your TikTok streaks alive automatically in the background with a clean dark tray flyout, system tray icon, and standalone `.exe` (no Python required).
 
 <p align="center">
-  <img src="assets/preview.png" alt="TikTok Streak Keeper GUI" width="420" />
+  <img src="assets/preview-v3.png" alt="TikTok Streak Keeper GUI" width="420" />
 </p>
 
 ## Возможности / Features

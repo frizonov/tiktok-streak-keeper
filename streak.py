@@ -63,18 +63,23 @@ DEFAULT_SELECTORS: dict[str, list[str]] = {
         'div.public-DraftEditor-content[contenteditable="true"]',
     ],
     "chat_list_items": [
+        '[data-e2e="dm-new-conversation-list"] [data-e2e="dm-new-conversation-item"]',
+        '[data-e2e="dm-new-conversation-item"]',
         '[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]',
         '[data-e2e="chat-list-item"]',
         '[class*="--DivItemWrapper"]',
     ],
     "chat_header_username": [
+        '[data-e2e="dm-new-chatbox"] [data-e2e="chat-uniqueid"]',
+        '[data-e2e="chat-uniqueid"]',
         '[data-e2e="dm-new-chatbox"] [class*="--SpanHeaderUserId"]',
         '[data-e2e="dm-new-chatbox"] [class*="--PUniqueId"]',
-        '[data-e2e="chat-uniqueid"]',
         '[class*="--SpanHeaderUserId"]',
         '[class*="--PUniqueId"]',
     ],
     "chat_header_nickname": [
+        '[data-e2e="dm-new-chatbox"] [data-e2e="dm-new-chat-nickname"]',
+        '[data-e2e="dm-new-chat-nickname"]',
         '[data-e2e="dm-new-chatbox"] [class*="--PHeaderDisplayName"]',
         '[data-e2e="chat-nickname"]',
     ],
@@ -552,7 +557,7 @@ def inspect_conversations_metadata(page) -> list[dict]:
     """
     raw_items = page.evaluate(
         """() => {
-            const wrappers = document.querySelectorAll('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]');
+            const wrappers = document.querySelectorAll('[data-e2e="dm-new-conversation-list"] [data-e2e="dm-new-conversation-item"], [data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]');
             if (!wrappers.length) return [];
 
             let getUserFn = null;
@@ -573,7 +578,7 @@ def inspect_conversations_metadata(page) -> list[dict]:
             }
 
             return Array.from(wrappers).map((w, idx) => {
-                const domNick = w.querySelector('[class*="--PInfoNickname2"]')?.textContent?.trim() || '';
+                const domNick = w.querySelector('[data-e2e="dm-new-conversation-nickname"], [class*="--PInfoNickname2"]')?.textContent?.trim() || '';
                 const k = Object.keys(w).find(k => k.startsWith('__reactFiber$'));
                 let conv = null;
                 if (k) {
@@ -862,7 +867,7 @@ def active_chat_username(page, selectors: dict) -> str:
 
                 // 1. Достаём getUser(uid) из React-хранилища
                 let getUserFn = null;
-                const w0 = document.querySelector('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]') || box;
+                const w0 = document.querySelector('[data-e2e="dm-new-conversation-list"] [data-e2e="dm-new-conversation-item"], [data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]') || box;
                 const k0 = Object.keys(w0).find(k => k.startsWith('__reactFiber$'));
                 if (k0) {
                     for (let n = w0[k0], d = 0; n && d < 16; d++, n = n.return) {
@@ -894,7 +899,7 @@ def active_chat_username(page, selectors: dict) -> str:
                 }
 
                 // 3. Резерв: карточка @uniqueId в шапке диалога (не ссылки из сообщений!)
-                const pUid = box.querySelector('[class*="--PUniqueId"], [class*="--SpanHeaderUserId"]');
+                const pUid = box.querySelector('[data-e2e="chat-uniqueid"], [class*="--PUniqueId"], [class*="--SpanHeaderUserId"]');
                 if (pUid && pUid.textContent) return pUid.textContent.trim();
                 return '';
             }"""
@@ -931,7 +936,9 @@ def open_chat_from_messages_list(page, username: str, selectors: dict, cfg: dict
     if active_chat_username(page, selectors) == username:
         return True
 
-    item_loc = page.locator('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]')
+    item_loc = page.locator('[data-e2e="dm-new-conversation-list"] [data-e2e="dm-new-conversation-item"]')
+    if item_loc.count() == 0:
+        item_loc = page.locator('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]')
     if item_loc.count() == 0:
         for sel in selectors.get("chat_list_items", []):
             loc = page.locator(sel)
@@ -1061,7 +1068,9 @@ def _warm_up_friend_chats(page, cfg: dict) -> None:
             for m in meta
             if (m.get("username") in friends_set) or (not friends_set and m["idx"] < 8)
         ]
-        loc = page.locator('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]')
+        loc = page.locator('[data-e2e="dm-new-conversation-list"] [data-e2e="dm-new-conversation-item"]')
+        if loc.count() == 0:
+            loc = page.locator('[data-e2e="dm-new-conversation-list"] [class*="--DivItemWrapper"]')
         cnt = loc.count()
         for idx in indices[:12]:
             if idx < cnt:

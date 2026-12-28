@@ -52,21 +52,74 @@ def get_work_area() -> tuple[int, int, int, int]:
     return 0, 0, 1920, 1040
 
 
-def apply_dwm_rounded_corners(title: str = "TikTok Streak") -> None:
+def configure_flyout_window(title: str = "TikTok Streak", margin: int = 14) -> None:
+    """Apply DWM rounded corners, hide taskbar icon, and pin exact bottom-right corner (DPI-safe)."""
     if os.name != "nt":
         return
     try:
-        hwnd = ctypes.windll.user32.FindWindowW(None, title)
-        if hwnd:
-            pref = ctypes.c_int(2)  # DWMWCP_ROUND
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, title)
+        if not hwnd:
+            return
+
+        # 1. DWM rounded corners (Windows 11)
+        pref = ctypes.c_int(2)  # DWMWCP_ROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            ctypes.c_void_p(hwnd),
+            ctypes.c_int(33),  # DWMWA_WINDOW_CORNER_PREFERENCE
+            ctypes.byref(pref),
+            ctypes.sizeof(pref),
+        )
+
+        # 2. Hide from taskbar & Alt-Tab (WS_EX_TOOLWINDOW, remove WS_EX_APPWINDOW)
+        GWL_EXSTYLE = -20
+        WS_EX_TOOLWINDOW = 0x00000080
+        WS_EX_APPWINDOW = 0x00040000
+        try:
+            get_long = user32.GetWindowLongPtrW
+            set_long = user32.SetWindowLongPtrW
+        except AttributeError:
+            get_long = user32.GetWindowLongW
+            set_long = user32.SetWindowLongW
+        ex_style = get_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+        new_ex = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+        if new_ex != ex_style:
+            set_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE, new_ex)
+
+        # 3. Pin exact bottom-right corner using actual physical window size
+        class RECT(ctypes.Structure):
+            _fields_ = [
+                ("left", ctypes.c_long),
+                ("top", ctypes.c_long),
+                ("right", ctypes.c_long),
+                ("bottom", ctypes.c_long),
+            ]
+
+        wa = RECT()
+        user32.SystemParametersInfoW(48, 0, ctypes.byref(wa), 0)  # SPI_GETWORKAREA
+        win_r = RECT()
+        user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(win_r))
+        win_w = win_r.right - win_r.left
+        win_h = win_r.bottom - win_r.top
+        if win_w > 0 and win_h > 0:
+            x = max(wa.left + margin, wa.right - win_w - margin)
+            y = max(wa.top + margin, wa.bottom - win_h - margin)
+            SWP_NOSIZE = 0x0001
+            SWP_NOACTIVATE = 0x0010
+            SWP_FRAMECHANGED = 0x0020
+            HWND_TOPMOST = -1
+            user32.SetWindowPos(
                 ctypes.c_void_p(hwnd),
-                ctypes.c_int(33),  # DWMWA_WINDOW_CORNER_PREFERENCE
-                ctypes.byref(pref),
-                ctypes.sizeof(pref),
+                ctypes.c_void_p(HWND_TOPMOST),
+                x, y, 0, 0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             )
     except Exception:
         pass
+
+
+def apply_dwm_rounded_corners(title: str = "TikTok Streak") -> None:
+    configure_flyout_window(title)
 
 
 def create_tray_flame_icon(status: str = "done") -> Image.Image:
@@ -355,12 +408,12 @@ class StreakWebApp:
         if self.window is None:
             return
         try:
-            _, _, wa_right, wa_bottom = get_work_area()
-            x = max(12, wa_right - self.WIDTH - 12)
-            y = max(12, wa_bottom - self.HEIGHT - 12)
-            self.window.move(x, y)
+            native = getattr(self.window, "native", None)
+            if native is not None and hasattr(native, "ShowInTaskbar"):
+                native.ShowInTaskbar = False
         except Exception:
             pass
+        configure_flyout_window("TikTok Streak", margin=14)
 
     def show_window(self) -> None:
         self._visible = True
@@ -369,7 +422,6 @@ class StreakWebApp:
                 self._pin_to_tray()
                 self.window.show()
                 self._pin_to_tray()
-                apply_dwm_rounded_corners("TikTok Streak")
                 self.push_state()
             except Exception:
                 pass
@@ -545,7 +597,6 @@ class StreakWebApp:
 
         def on_shown():
             self._pin_to_tray()
-            apply_dwm_rounded_corners("TikTok Streak")
             self.push_state()
 
         self.window.events.shown += on_shown

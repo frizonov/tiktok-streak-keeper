@@ -28,6 +28,7 @@ import random
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import date, datetime
 from datetime import time as dtime
 from logging.handlers import RotatingFileHandler
@@ -156,9 +157,47 @@ def setup_logging(verbose: bool) -> None:
     log.setLevel(logging.DEBUG if verbose else logging.INFO)
 
 
+def send_telegram(text: str) -> None:
+    """Отправляет уведомление в Telegram, если настроен telegram_bot_token."""
+    try:
+        if not CONFIG_PATH.exists():
+            return
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        token = str(cfg.get("telegram_bot_token") or "").strip()
+        if not token:
+            return
+        chat_id = str(cfg.get("telegram_chat_id") or "").strip()
+        if not chat_id:
+            url_upd = f"https://api.telegram.org/bot{token}/getUpdates?limit=5"
+            with urllib.request.urlopen(url_upd, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for upd in reversed(data.get("result") or []):
+                msg = upd.get("message") or upd.get("edited_message") or {}
+                cid = (msg.get("chat") or {}).get("id")
+                if cid:
+                    chat_id = str(cid)
+                    cfg["telegram_chat_id"] = chat_id
+                    CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                    break
+        if not chat_id:
+            return
+        payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+    except Exception as e:
+        log.debug("Не удалось отправить сообщение в Telegram: %s", e)
+
+
 def notify(title: str, message: str) -> None:
-    """Всплывающее уведомление Windows (на других ОС — только в лог)."""
+    """Всплывающее уведомление Windows + дублирование в Telegram."""
     log.info("Уведомление: %s — %s", title, message)
+    send_telegram(f"🔥 {title}\n{message}")
     if os.name != "nt":
         return
 
@@ -340,14 +379,25 @@ def launch_browser(p, cfg: dict, headless: bool, hide_window: bool):
         "--disable-backgrounding-occluded-windows",
         "--disable-renderer-backgrounding",
     ]
+    use_pw_headless = False
     if invisible:
-        args.append("--headless=new")
+        if os.name == "nt":
+            args.append("--headless=new")
+        else:
+            use_pw_headless = True
+            args.extend(["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    ignore_args = ["--no-sandbox", "--enable-automation"]
+    if os.name != "nt":
+        if "--no-sandbox" not in args:
+            args.append("--no-sandbox")
+        ignore_args = ["--enable-automation"]
 
     kwargs = dict(
         user_data_dir=str(PROFILE_DIR),
-        headless=False,  # Передаём False, так как новый невидимый режим включается через --headless=new
+        headless=use_pw_headless,  # На Windows --headless=new, на Linux стабильный headless=True
         args=args,
-        ignore_default_args=["--no-sandbox", "--enable-automation"],
+        ignore_default_args=ignore_args,
+        chromium_sandbox=(os.name == "nt"),
         viewport={"width": 1240, "height": 760},
     )
     channel = (cfg.get("browser_channel") or "").strip()
@@ -1302,8 +1352,10 @@ def cmd_run(args) -> int:
                         raise
 
             if failed:
-                notify(APP_NAME, "Не отправлено: " + ", ".join("@" + u for u in failed) + ". Повторю позже.")
+                notify(APP_NAME, "❌ Не отправлено: " + ", ".join("@" + u for u in failed) + ". Повторю позже.")
                 return 1
+            if not getattr(args, "dry_run", False):
+                notify(APP_NAME, f"✅ Огоньки за {today} проверены/отправлены для всех ({len(friends)} друзей).")
             return 0
 
     except AlreadyRunning:

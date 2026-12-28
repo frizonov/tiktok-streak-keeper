@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TikTok Streak</title>
+<style>
+  :root[data-theme="dark"] {
+    --bg: #141218;
+    --border-win: #2d2a33;
+    --hero: #211f26;
+    --card: #1d1b20;
+    --card-border: #26232c;
+    --card-lit: #172720;
+    --card-lit-border: #264537;
+    --badge: #2b2930;
+    --badge-fg: #cac4d0;
+    --badge-lit: #224234;
+    --badge-lit-fg: #8ce0b3;
+    --tonal: #332d41;
+    --tonal-hover: #403852;
+    --tonal-fg: #eaddff;
+    --prim: #ffb4ab;
+    --prim-hover: #f2a198;
+    --prim-fg: #690005;
+    --logo-bg: linear-gradient(135deg, #ff5a79, #ffb4ab);
+    --logo-fg: #3c0712;
+    --ok-bg: #1d2e26;
+    --ok-fg: #8ce0b3;
+    --err-bg: #3e2125;
+    --err-fg: #ffb4ab;
+    --tabs-bg: #1d1b20;
+    --tab-on: #332d41;
+    --tab-on-fg: #eaddff;
+    --tab-fg: #938f99;
+    --msg-bg: #2b2930;
+    --msg-fg: #cac4d0;
+    --msg-c-bg: #2e263c;
+    --msg-c-fg: #d0bcff;
+    --row-btn: #2b2930;
+    --row-btn-hover: #3a3642;
+    --row-btn-fg: #e6e1e5;
+    --text-main: #f4eff4;
+    --text-sub: #938f99;
+    --text-muted: #b8b2be;
+    --input-bg: #211f26;
+    --input-border: #2f2b36;
+    --scroll: #3a3642;
+    --amber: #f5b400;
+    --shadow: none;
+  }
+
+  :root[data-theme="light"] {
+    --bg: #fbf8f7;
+    --border-win: #e6dedc;
+    --hero: #f2eceb;
+    --card: #ffffff;
+    --card-border: #ece4e2;
+    --card-lit: #ebf7f0;
+    --card-lit-border: #c2e7d1;
+    --badge: #f5eeec;
+    --badge-fg: #6b5c60;
+    --badge-lit: #d1f0de;
+    --badge-lit-fg: #146c43;
+    --tonal: #e7dff2;
+    --tonal-hover: #dbd0eb;
+    --tonal-fg: #422c6b;
+    --prim: #d9385a;
+    --prim-hover: #c02e4c;
+    --prim-fg: #ffffff;
+    --logo-bg: linear-gradient(135deg, #ff4d6d, #ff8fa3);
+    --logo-fg: #ffffff;
+    --ok-bg: #dcf5e7;
+    --ok-fg: #146c43;
+    --err-bg: #ffdad6;
+    --err-fg: #ba1a1a;
+    --tabs-bg: #f0e9e8;
+    --tab-on: #ffffff;
+    --tab-on-fg: #1f1a1c;
+    --tab-fg: #6b5c60;
+    --msg-bg: #f4eeed;
+    --msg-fg: #5e5054;
+    --msg-c-bg: #eee7f8;
+    --msg-c-fg: #563890;
+    --row-btn: #f2eceb;
+    --row-btn-hover: #e5dddc;
+    --row-btn-fg: #3d3336;
+    --text-main: #1f1a1c;
+    --text-sub: #77686c;
+    --text-muted: #6b5c60;
+    --input-bg: #ffffff;
+    --input-border: #e6dedc;
+    --scroll: #d6ccca;
+    --amber: #d97706;
+    --shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text-main);
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+
+  .win {
+    width: 100%;
+    height: 100%;
+    padding: 16px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    border: 1px solid var(--border-win);
+    border-radius: 10px;
+    background: var(--bg);
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+
+  /* Header */
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    -webkit-app-region: drag;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 800;
+    font-size: 15.5px;
+    color: var(--text-main);
+  }
+  .logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 11px;
+    background: var(--logo-bg);
+    color: var(--logo-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .pill-status {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ok-bg);
+    color: var(--ok-fg);
+    cursor: pointer;
+    border: none;
+    -webkit-app-region: no-drag;
+    transition: opacity 0.15s;
+  }
+  .pill-status.err { background: var(--err-bg); color: var(--err-fg); }
+  .pill-status:hover { opacity: 0.85; }
+
+  .hdr-btns {
+    display: flex;
+    gap: 6px;
+    -webkit-app-region: no-drag;
+  }
+  .ib {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+    background: var(--hero);
+    color: var(--text-muted);
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
+  }
+  .ib:hover { background: var(--row-btn-hover); color: var(--text-main); }
+  .ib.close:hover { background: var(--err-bg); color: var(--err-fg); }
+  .ib:active { transform: scale(0.93); }
+
+  /* Hero */
+  .hero {
+    background: var(--hero);
+    border-radius: 20px;
+    padding: 14px 16px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: background 0.18s ease;
+  }
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .stat {
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.05;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+  }
+  .sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--amber);
+    flex-shrink: 0;
+  }
+  .dot.done { background: var(--ok-fg); }
+
+  .acts-h { display: flex; gap: 7px; }
+  .btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 18px;
+    border: none;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s, opacity 0.15s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-tonal { background: var(--tonal); color: var(--tonal-fg); }
+  .btn-tonal:hover:not(:disabled) { background: var(--tonal-hover); }
+  .btn-prim { background: var(--prim); color: var(--prim-fg); font-weight: 800; }
+  .btn-prim:hover:not(:disabled) { background: var(--prim-hover); }
+
+  .prog {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--card-border);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--prim);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--tabs-bg);
+    padding: 4px;
+    border-radius: 14px;
+    transition: background 0.18s ease;
+  }
+  .tab {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 6px 0;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tab-fg);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab.on {
+    background: var(--tab-on);
+    color: var(--tab-on-fg);
+    box-shadow: var(--shadow);
+  }
+
+  /* Friends list */
+  .list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 3px;
+  }
+  .list::-webkit-scrollbar { width: 5px; }
+  .list::-webkit-scrollbar-track { background: transparent; }
+  .list::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 4px; }
+
+  .empty {
+    text-align: center;
+    color: var(--text-sub);
+    font-size: 12px;
+    margin-top: 48px;
+    line-height: 1.5;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    box-shadow: var(--shadow);
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .card.lit {
+    background: var(--card-lit);
+    border-color: var(--card-lit-border);
+  }
+
+  .badge {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    background: var(--badge);
+    color: var(--badge-fg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    border: none;
+    transition: transform 0.1s, background 0.18s;
+  }
+  .badge:active { transform: scale(0.94); }
+  .card.lit .badge {
+    background: var(--badge-lit);
+    color: var(--badge-lit-fg);
+  }
+
+  .mid { flex: 1; min-width: 0; }
+  .nm {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card.lit .nm { color: var(--ok-fg); }
+  .mt {
+    font-size: 11px;
+    color: var(--text-sub);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .msg {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 8px;
+    background: var(--msg-bg);
+    color: var(--msg-fg);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .msg.c {
+    background: var(--msg-c-bg);
+    color: var(--msg-c-fg);
+  }
+
+  .rbtns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .rb {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 9px;
+    border-radius: 14px;
+    background: var(--row-btn);
+    color: var(--row-btn-fg);
+    border: none;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.14s, transform 0.1s;
+  }
+  .rb:hover { background: var(--row-btn-hover); }
+  .rb:active { transform: scale(0.93); }
+  .rb.custom { background: var(--msg-c-bg); color: var(--msg-c-fg); }
+  .rb.del { background: transparent; color: var(--text-sub); min-width: 24px; padding: 0 4px; }
+  .rb.del:hover { background: var(--err-bg); color: var(--err-fg); }
+
+  /* Add bar */
+  .add { display: flex; gap: 7px; }
+  .inp {
+    flex: 1;
+    height: 36px;
+    border-radius: 18px;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    padding: 0 14px;
+    font-size: 12px;
+    color: var(--text-main);
+    outline: none;
+    user-select: text;
+    transition: border-color 0.15s, background 0.18s;
+  }
+  .inp:focus { border-color: var(--prim); }
+  .inp::placeholder { color: var(--text-sub); }
+
+  /* Footer */
+  .ftr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-sub);
+    padding: 0 2px;
+  }
+  .ftr-left { display: flex; align-items: center; gap: 5px; }
+  .ftr-right { display: flex; align-items: center; gap: 8px; }
+  .link-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-sub);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 6px;
+  }
+  .link-btn:hover { color: var(--text-main); background: var(--hero); }
+  .link-btn.on { color: var(--ok-fg); }
+  .time-inp {
+    width: 48px;
+    height: 22px;
+    border-radius: 7px;
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
+    color: var(--text-main);
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+    user-select: text;
+  }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 50;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 20px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  }
+  .modal h3 { font-size: 14px; font-weight: 800; color: var(--text-main); }
+  .modal p { font-size: 11px; color: var(--text-sub); line-height: 1.4; }
+  .modal-btns { display: flex; justify-content: space-between; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="hdr pywebview-drag-region">
+    <div class="brand">
+      <div class="logo" id="logoIcon"></div>
+      <span>TikTok Streak</span>
+      <button class="pill-status" id="accountBtn" onclick="api('trigger_login')">В сети</button>
+    </div>
+    <div class="hdr-btns">
+      <button class="ib" id="themeBtn" title="Сменить тему" onclick="toggleTheme()"></button>
+      <button class="ib" id="refreshBtn" title="Обновить" onclick="api('trigger_scan_quiet')"></button>
+      <button class="ib close" id="closeBtn" title="Скрыть в трей" onclick="api('hide_window')"></button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="stat" id="heroStat">0 / 0</div>
+        <div class="sub"><span class="dot" id="statusDot"></span><span id="statusText">Ожидание</span></div>
+      </div>
+      <div class="acts-h">
+        <button class="btn btn-tonal" id="scanBtn" onclick="api('trigger_scan_modal')">Сверить</button>
+        <button class="btn btn-prim" id="sendBtn" onclick="api('trigger_send')"></button>
+      </div>
+    </div>
+    <div class="prog"><div class="prog-fill" id="progFill"></div></div>
+  </div>
+
+  <div class="tabs" id="tabsBar">
+    <button class="tab" data-sort="Недавние" onclick="setSort('Недавние')">Недавние</button>
+    <button class="tab" data-sort="По серии" onclick="setSort('По серии')">По серии</button>
+    <button class="tab" data-sort="По имени" onclick="setSort('По имени')">По имени</button>
+    <button class="tab" data-sort="Не горят" onclick="setSort('Не горят')">Не горят</button>
+  </div>
+
+  <div class="list" id="friendsList"></div>
+
+  <div class="add">
+    <input class="inp" id="addInput" type="text" placeholder="+ @username друга..." onkeydown="if(event.key==='Enter') addFriend()" />
+    <button class="btn btn-tonal" onclick="addFriend()">+ Добавить</button>
+  </div>
+
+  <div class="ftr">
+    <div class="ftr-left">
+      <button class="link-btn" id="autostartBtn" onclick="api('toggle_autostart')">Автозапуск: —</button>
+      <span>в</span>
+      <input class="time-inp" id="timeInput" type="text" maxlength="5" onblur="saveTime()" onkeydown="if(event.key==='Enter'){this.blur()}" />
+    </div>
+    <div class="ftr-right">
+      <button class="link-btn" onclick="api('open_log')">Лог</button>
+      <span>•</span>
+      <button class="link-btn" onclick="api('quit_app')">Выход</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Edit message -->
+<div class="modal-bg" id="msgModal" onclick="if(event.target===this) closeMsgModal()">
+  <div class="modal">
+    <h3 id="msgModalTitle">Сообщение</h3>
+    <p>Пусто = по умолчанию (🔥). Несколько вариантов — через <b>|</b></p>
+    <input class="inp" id="msgModalInput" type="text" placeholder="Например: 🔥 или доброе утро | привет" onkeydown="if(event.key==='Enter') saveMsgModal(); if(event.key==='Escape') closeMsgModal();" />
+    <div class="modal-btns">
+      <button class="btn btn-tonal" onclick="resetMsgModal()">Сбросить (🔥)</button>
+      <button class="btn btn-prim" onclick="saveMsgModal()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Edit streak days -->
+<div class="modal-bg" id="numModal" onclick="if(event.target===this) closeNumModal()">
+  <div class="modal">
+    <h3 id="numModalTitle">Дни серии</h3>
+    <p>Укажи текущее количество дней огонька:</p>
+    <input class="inp" id="numModalInput" type="number" min="0" onkeydown="if(event.key==='Enter') saveNumModal(); if(event.key==='Escape') closeNumModal();" />
+    <div class="modal-btns">
+      <button class="btn btn-tonal" onclick="closeNumModal()">Отмена</button>
+      <button class="btn btn-prim" onclick="saveNumModal()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SVG_FLAME = (s=14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/></svg>`;
+const SVG_SUN = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+const SVG_MOON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+const SVG_REFRESH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
+const SVG_CLOSE = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+const SVG_EDIT = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
+const SVG_MSG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+
+document.getElementById('logoIcon').innerHTML = SVG_FLAME(16);
+document.getElementById('refreshBtn').innerHTML = SVG_REFRESH;
+document.getElementById('closeBtn').innerHTML = SVG_CLOSE;
+
+let currentTheme = 'dark';
+let editUser = '';
+let numUser = '';
+
+function updateThemeIcon() {
+  document.getElementById('themeBtn').innerHTML = currentTheme === 'dark' ? SVG_SUN : SVG_MOON;
+}
+updateThemeIcon();
+
+function api(method, ...args) {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api[method]) {
+    return window.pywebview.api[method](...args);
+  }
+}
+
+function toggleTheme() {
+  currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', currentTheme);
+  updateThemeIcon();
+  api('set_theme', currentTheme);
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setSort(mode) {
+  api('set_sort', mode);
+}
+
+function addFriend() {
+  const inp = document.getElementById('addInput');
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = '';
+  api('add_friend', val);
+}
+
+function saveTime() {
+  const val = document.getElementById('timeInput').value.trim();
+  if (val) api('save_send_time', val);
+}
+
+function openMsgModal(u, cur) {
+  editUser = u;
+  document.getElementById('msgModalTitle').textContent = `Сообщение для @${u}`;
+  const inp = document.getElementById('msgModalInput');
+  inp.value = cur || '';
+  document.getElementById('msgModal').classList.add('open');
+  setTimeout(() => inp.focus(), 40);
+}
+function closeMsgModal() { document.getElementById('msgModal').classList.remove('open'); }
+function saveMsgModal() {
+  const val = document.getElementById('msgModalInput').value;
+  closeMsgModal();
+  api('save_friend_message', editUser, val);
+}
+function resetMsgModal() {
+  closeMsgModal();
+  api('save_friend_message', editUser, '');
+}
+
+function openNumModal(u, cur) {
+  numUser = u;
+  document.getElementById('numModalTitle').textContent = `Дни серии с @${u}`;
+  const inp = document.getElementById('numModalInput');
+  inp.value = cur ? String(cur) : '';
+  document.getElementById('numModal').classList.add('open');
+  setTimeout(() => inp.focus(), 40);
+}
+function closeNumModal() { document.getElementById('numModal').classList.remove('open'); }
+function saveNumModal() {
+  const val = document.getElementById('numModalInput').value.trim();
+  closeNumModal();
+  if (val && /^\d+$/.test(val)) api('save_streak_num', numUser, parseInt(val, 10));
+}
+
+window.renderState = function(st) {
+  if (!st) return;
+  if (st.theme && st.theme !== currentTheme) {
+    currentTheme = st.theme;
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    updateThemeIcon();
+  }
+
+  const acc = document.getElementById('accountBtn');
+  if (st.logged_in) {
+    acc.textContent = 'В сети';
+    acc.className = 'pill-status';
+  } else {
+    acc.textContent = 'Войти';
+    acc.className = 'pill-status err';
+  }
+
+  document.getElementById('heroStat').textContent = `${st.done_cnt} / ${st.total}`;
+  const dot = document.getElementById('statusDot');
+  const stxt = document.getElementById('statusText');
+  const sendBtn = document.getElementById('sendBtn');
+  const scanBtn = document.getElementById('scanBtn');
+  const refBtn = document.getElementById('refreshBtn');
+
+  if (st.busy_text) {
+    dot.className = 'dot';
+    stxt.textContent = st.busy_text;
+    sendBtn.disabled = true; scanBtn.disabled = true; refBtn.disabled = true;
+    sendBtn.innerHTML = `${SVG_FLAME(13)} Отправить`;
+    document.getElementById('progFill').style.width = '55%';
+  } else {
+    sendBtn.disabled = false; scanBtn.disabled = false; refBtn.disabled = false;
+    const pct = st.total > 0 ? Math.round((st.done_cnt / st.total) * 100) : 0;
+    document.getElementById('progFill').style.width = `${pct}%`;
+    if (st.total > 0 && st.done_cnt === st.total) {
+      dot.className = 'dot done';
+      stxt.textContent = `Отправлено · горят ${st.lit_cnt}`;
+      sendBtn.className = 'btn btn-tonal';
+      sendBtn.innerHTML = 'Дослать';
+    } else {
+      dot.className = 'dot';
+      stxt.textContent = `Ожидание · ${st.send_time}`;
+      sendBtn.className = 'btn btn-prim';
+      sendBtn.innerHTML = `${SVG_FLAME(13)} Отправить`;
+    }
+  }
+
+  document.querySelectorAll('.tab').forEach(el => {
+    el.classList.toggle('on', el.dataset.sort === st.sort_by);
+  });
+
+  const autoBtn = document.getElementById('autostartBtn');
+  autoBtn.textContent = st.autostart ? 'Автозапуск: Вкл' : 'Автозапуск: Выкл';
+  autoBtn.className = st.autostart ? 'link-btn on' : 'link-btn';
+
+  const ti = document.getElementById('timeInput');
+  if (document.activeElement !== ti) ti.value = st.send_time || '12:00';
+
+  const list = document.getElementById('friendsList');
+  if (!st.items || st.items.length === 0) {
+    list.innerHTML = `<div class="empty">Список пуст — нажми «Сверить»,<br>чтобы найти друзей с огоньками.</div>`;
+    return;
+  }
+
+  list.innerHTML = st.items.map(it => {
+    const lit = it.both_today ? 'lit' : '';
+    const num = it.streak_num ? it.streak_num : '—';
+    const isCustom = !!it.custom_msg;
+    const msgTxt = isCustom ? it.custom_msg : `Сейчас: ${st.default_msg}`;
+    const safeCustom = esc(it.custom_msg || '').replace(/'/g, "\\'");
+    const safeUser = esc(it.username);
+    return `
+      <div class="card ${lit}">
+        <button class="badge" onclick="openNumModal('${safeUser}', ${it.streak_num || 0})">${SVG_FLAME(14)}<span>${num}</span></button>
+        <div class="mid">
+          <div class="nm">${esc(it.nickname)}</div>
+          <div class="mt">@${safeUser} · ${esc(it.status_text)}</div>
+          <div class="msg ${isCustom ? 'c' : ''}">${SVG_MSG}<span>${esc(msgTxt)}</span></div>
+        </div>
+        <div class="rbtns">
+          <button class="rb ${isCustom ? 'custom' : ''}" title="Изменить сообщение" onclick="openMsgModal('${safeUser}', '${safeCustom}')">${SVG_EDIT}</button>
+          <button class="rb" onclick="api('trigger_send_only', '${safeUser}')">Шли</button>
+          <button class="rb del" title="Удалить" onclick="api('remove_friend', '${safeUser}')">${SVG_CLOSE}</button>
+        </div>
+      </div>`;
+  }).join('');
+};
+
+window.addEventListener('pywebviewready', () => {
+  api('init_state');
+});
+</script>
+</body>
+</html>

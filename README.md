@@ -1,5 +1,12 @@
 # 🔥 TikTok Streak Keeper (v4.0)
 
+<p align="center">
+  <a href="https://github.com/frizonov/tiktok-streak-keeper/releases/latest"><img src="https://img.shields.io/github/v/release/frizonov/tiktok-streak-keeper?style=flat-square&color=d9385a" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/github/license/frizonov/tiktok-streak-keeper?style=flat-square" alt="License" />
+</p>
+
 Минималистичный трей-флайаут для автоматического поддержания огоньков (streaks) с друзьями в TikTok на Windows. Новый интерфейс **Material You (тёмная и светлая темы)** работает поверх встроенного в Windows **Edge WebView2** с мгновенным переключением `☀ / ☾`, цветными эмодзи и ровными SVG-иконками.
 
 > **TikTok Auto Streak Bot for Windows** — keep your TikTok streaks alive automatically in the background with a sleek Material You WebView2 flyout (dark & light themes), per-friend custom messages, system tray icon, and standalone `.exe`.
@@ -22,6 +29,19 @@
 - **Защита от дублей** — проверяет и локальную базу (`state.json`), и реальную историю чата в TikTok (если ты уже написал человеку с телефона, второй раз не отправит).
 - **Опциональные уведомления в Telegram** — при желании можно указать `telegram_bot_token` в `config.json` (локально, в Git не попадает), чтобы получать отчёты и ошибки на телефон.
 - **Умная пауза на капче** — если TikTok попросит пройти проверку или заново войти в аккаунт, скрипт выведет окно браузера на экран, подождёт решения и продолжит работу.
+
+## Потребление ресурсов / Resource Usage
+
+| Режим | ОЗУ (RAM) | CPU | Комментарий |
+| --- | :---: | :---: | --- |
+| В трее (ожидание, 23ч 59м) | `~15–30 МБ` | `0%` | Браузер полностью закрыт |
+| Открытое окно (Edge WebView2) | `~80–150 МБ` | `< 1%` | Использует встроенный WebView2 Windows |
+| Отправка раз в сутки (~30–40 сек) | `~300–500 МБ` | кратковременно | Edge запускается на момент отправки и сразу закрывается |
+
+## Приватность и безопасность
+
+- Авторизация проходит напрямую в окне `tiktok.com` — программа **не запрашивает и не хранит ваш пароль**.
+- Сессия браузера, список друзей, конфиг и логи (`profile/`, `config.json`, `state.json`, `logs/`) хранятся **только локально** на вашем ПК и не отправляются никуда (кроме самого TikTok и вашего личного Telegram-бота, если вы сами указали токен).
 
 ---
 

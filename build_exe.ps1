@@ -28,10 +28,10 @@ Write-Host "Building TikTokStreakKeeper.exe (this takes ~30-60 seconds)..."
     --windowed `
     --name "TikTokStreakKeeper" `
     --icon "$Ico" `
-    --collect-all customtkinter `
+    --collect-all webview `
     --collect-all playwright `
+    --add-data "ui.html;." `
     --hidden-import pystray._win32 `
-    --hidden-import PIL._tkinter_finder `
     --hidden-import gui `
     --hidden-import menu `
     streak.py

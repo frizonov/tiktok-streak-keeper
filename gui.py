@@ -512,7 +512,10 @@ class StreakWebApp:
         x = max(12, wa_right - self.WIDTH - 14)
         y = max(12, wa_bottom - self.HEIGHT - 14)
 
-        ui_path = self.core.ROOT / "ui.html"
+        base_dir = Path(getattr(sys, "_MEIPASS", self.core.ROOT))
+        ui_path = base_dir / "ui.html"
+        if not ui_path.exists():
+            ui_path = self.core.ROOT / "ui.html"
         self.window = webview.create_window(
             "TikTok Streak",
             url=ui_path.as_uri(),

@@ -243,6 +243,64 @@ def sort_friend_items(items: list[dict], sort_mode: str) -> list[dict]:
     return sorted(items, key=lambda it: (it["chat_idx"], -it["last_msg_ts"]))
 
 
+class _JsApi:
+    """Minimal RPC proxy passed to pywebview so it never recurses into window.native."""
+
+    def __init__(self, app: "StreakWebApp") -> None:
+        self._app = app
+
+    def init_state(self) -> None:
+        self._app.init_state()
+
+    def set_theme(self, theme: str) -> None:
+        self._app.set_theme(theme)
+
+    def set_sort(self, mode: str) -> None:
+        self._app.set_sort(mode)
+
+    def add_friend(self, raw: str) -> None:
+        self._app.add_friend(raw)
+
+    def remove_friend(self, username: str) -> None:
+        self._app.remove_friend(username)
+
+    def save_friend_message(self, username: str, msg: str) -> None:
+        self._app.save_friend_message(username, msg)
+
+    def save_streak_num(self, username: str, num: int) -> None:
+        self._app.save_streak_num(username, num)
+
+    def save_send_time(self, value: str) -> None:
+        self._app.save_send_time(value)
+
+    def toggle_autostart(self) -> None:
+        self._app.toggle_autostart()
+
+    def trigger_login(self) -> None:
+        self._app.trigger_login()
+
+    def trigger_scan_quiet(self) -> None:
+        self._app.trigger_scan_quiet()
+
+    def trigger_scan_modal(self) -> None:
+        self._app.trigger_scan_modal()
+
+    def trigger_send(self) -> None:
+        self._app.trigger_send()
+
+    def trigger_send_only(self, username: str) -> None:
+        self._app.trigger_send_only(username)
+
+    def open_log(self) -> None:
+        self._app.open_log()
+
+    def hide_window(self) -> None:
+        self._app.hide_window()
+
+    def quit_app(self) -> None:
+        self._app.quit_app()
+
+
 class StreakWebApp:
     WIDTH = 448
     HEIGHT = 636
@@ -598,7 +656,7 @@ class StreakWebApp:
             on_top=True,
             resizable=False,
             hidden=not self._visible,
-            js_api=self,
+            js_api=_JsApi(self),
             background_color=bg_hex,
         )
 

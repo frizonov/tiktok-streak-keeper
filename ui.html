@@ -130,7 +130,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    -webkit-app-region: drag;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .brand {
     display: flex;
@@ -507,7 +508,7 @@
 </head>
 <body>
 <div class="win">
-  <div class="hdr pywebview-drag-region">
+  <div class="hdr">
     <div class="brand">
       <div class="logo" id="logoIcon"></div>
       <span>TikTok Streak</span>

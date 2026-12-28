@@ -351,13 +351,24 @@ class StreakWebApp:
             except Exception:
                 pass
 
+    def _pin_to_tray(self) -> None:
+        if self.window is None:
+            return
+        try:
+            _, _, wa_right, wa_bottom = get_work_area()
+            x = max(12, wa_right - self.WIDTH - 12)
+            y = max(12, wa_bottom - self.HEIGHT - 12)
+            self.window.move(x, y)
+        except Exception:
+            pass
+
     def show_window(self) -> None:
         self._visible = True
         if self.window is not None:
             try:
-                _, _, wa_right, wa_bottom = get_work_area()
-                self.window.move(max(12, wa_right - self.WIDTH - 14), max(12, wa_bottom - self.HEIGHT - 14))
+                self._pin_to_tray()
                 self.window.show()
+                self._pin_to_tray()
                 apply_dwm_rounded_corners("TikTok Streak")
                 self.push_state()
             except Exception:
@@ -533,6 +544,7 @@ class StreakWebApp:
         )
 
         def on_shown():
+            self._pin_to_tray()
             apply_dwm_rounded_corners("TikTok Streak")
             self.push_state()
 

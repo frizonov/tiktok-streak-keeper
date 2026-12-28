@@ -53,38 +53,49 @@ def get_work_area() -> tuple[int, int, int, int]:
 
 
 def configure_flyout_window(title: str = "TikTok Streak", margin: int = 14) -> None:
-    """Apply DWM rounded corners, hide taskbar icon, and pin exact bottom-right corner (DPI-safe)."""
+    """Apply DWM rounded corners, hide taskbar icon, and pin exact bottom-right corner (DPI-safe, 64-bit safe)."""
     if os.name != "nt":
         return
     try:
+        from ctypes import wintypes
+
         user32 = ctypes.windll.user32
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.FindWindowW.restype = wintypes.HWND
         hwnd = user32.FindWindowW(None, title)
         if not hwnd:
             return
 
         # 1. DWM rounded corners (Windows 11)
         pref = ctypes.c_int(2)  # DWMWCP_ROUND
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            ctypes.c_void_p(hwnd),
-            ctypes.c_int(33),  # DWMWA_WINDOW_CORNER_PREFERENCE
-            ctypes.byref(pref),
-            ctypes.sizeof(pref),
-        )
+        dwmapi = ctypes.windll.dwmapi
+        dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+        dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
 
         # 2. Hide from taskbar & Alt-Tab (WS_EX_TOOLWINDOW, remove WS_EX_APPWINDOW)
         GWL_EXSTYLE = -20
         WS_EX_TOOLWINDOW = 0x00000080
         WS_EX_APPWINDOW = 0x00040000
-        try:
+        if ctypes.sizeof(ctypes.c_void_p) == 8:
             get_long = user32.GetWindowLongPtrW
             set_long = user32.SetWindowLongPtrW
-        except AttributeError:
+            get_long.argtypes = [wintypes.HWND, ctypes.c_int]
+            get_long.restype = ctypes.c_ssize_t
+            set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+            set_long.restype = ctypes.c_ssize_t
+        else:
             get_long = user32.GetWindowLongW
             set_long = user32.SetWindowLongW
-        ex_style = get_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+            get_long.argtypes = [wintypes.HWND, ctypes.c_int]
+            get_long.restype = ctypes.c_long
+            set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+            set_long.restype = ctypes.c_long
+
+        ex_style = get_long(hwnd, GWL_EXSTYLE)
         new_ex = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
         if new_ex != ex_style:
-            set_long(ctypes.c_void_p(hwnd), GWL_EXSTYLE, new_ex)
+            set_long(hwnd, GWL_EXSTYLE, new_ex)
 
         # 3. Pin exact bottom-right corner using actual physical window size
         class RECT(ctypes.Structure):
@@ -98,7 +109,9 @@ def configure_flyout_window(title: str = "TikTok Streak", margin: int = 14) -> N
         wa = RECT()
         user32.SystemParametersInfoW(48, 0, ctypes.byref(wa), 0)  # SPI_GETWORKAREA
         win_r = RECT()
-        user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(win_r))
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+        user32.GetWindowRect.restype = wintypes.BOOL
+        user32.GetWindowRect(hwnd, ctypes.byref(win_r))
         win_w = win_r.right - win_r.left
         win_h = win_r.bottom - win_r.top
         if win_w > 0 and win_h > 0:
@@ -107,13 +120,14 @@ def configure_flyout_window(title: str = "TikTok Streak", margin: int = 14) -> N
             SWP_NOSIZE = 0x0001
             SWP_NOACTIVATE = 0x0010
             SWP_FRAMECHANGED = 0x0020
-            HWND_TOPMOST = -1
-            user32.SetWindowPos(
-                ctypes.c_void_p(hwnd),
-                ctypes.c_void_p(HWND_TOPMOST),
-                x, y, 0, 0,
-                SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-            )
+            HWND_TOPMOST = ctypes.c_void_p(-1)
+            user32.SetWindowPos.argtypes = [
+                wintypes.HWND, wintypes.HWND,
+                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                ctypes.c_uint,
+            ]
+            user32.SetWindowPos.restype = wintypes.BOOL
+            user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED)
     except Exception:
         pass
 
@@ -407,24 +421,17 @@ class StreakWebApp:
     def _pin_to_tray(self) -> None:
         if self.window is None:
             return
-        try:
-            native = getattr(self.window, "native", None)
-            if native is not None and hasattr(native, "ShowInTaskbar"):
-                native.ShowInTaskbar = False
-        except Exception:
-            pass
         configure_flyout_window("TikTok Streak", margin=14)
 
     def show_window(self) -> None:
         self._visible = True
         if self.window is not None:
             try:
-                self._pin_to_tray()
                 self.window.show()
                 self._pin_to_tray()
                 self.push_state()
-            except Exception:
-                pass
+            except Exception as e:
+                self.core.log.warning("show_window error: %s", e)
 
     def toggle_window(self) -> None:
         if self._visible:

@@ -157,15 +157,58 @@ def setup_logging(verbose: bool) -> None:
     log.setLevel(logging.DEBUG if verbose else logging.INFO)
 
 
-def send_telegram(text: str) -> None:
-    """Отправляет уведомление в Telegram, если настроен telegram_bot_token."""
+def push_vps_status(ok: bool, reason: str = "", notified: bool = False) -> None:
+    """Пушит дневной статус на VPS по SSH (без открытия новых портов)."""
     try:
         if not CONFIG_PATH.exists():
             return
         cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        vps = cfg.get("vps_notify")
+        if not isinstance(vps, dict) or not vps.get("host") or not vps.get("user"):
+            return
+        import paramiko
+
+        status = {
+            "date": date.today().isoformat(),
+            "ok": bool(ok),
+            "reason": str(reason or ""),
+            "notified": bool(notified),
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        remote_path = str(vps.get("status_path") or "/home/andrey/streak-notify/status.json")
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        kwargs = {
+            "hostname": str(vps["host"]),
+            "port": int(vps.get("port", 22)),
+            "username": str(vps["user"]),
+            "timeout": 10,
+        }
+        if vps.get("password"):
+            kwargs["password"] = str(vps["password"])
+        if vps.get("key_filename"):
+            kwargs["key_filename"] = str(vps["key_filename"])
+        client.connect(**kwargs)
+        try:
+            sftp = client.open_sftp()
+            with sftp.open(remote_path, "w") as rf:
+                rf.write(json.dumps(status, ensure_ascii=False, indent=2))
+            sftp.close()
+        finally:
+            client.close()
+    except Exception as e:
+        log.debug("Не удалось обновить статус на VPS: %s", e)
+
+
+def send_telegram(text: str) -> bool:
+    """Отправляет уведомление в Telegram, если настроен telegram_bot_token."""
+    try:
+        if not CONFIG_PATH.exists():
+            return False
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         token = str(cfg.get("telegram_bot_token") or "").strip()
         if not token:
-            return
+            return False
         chat_id = str(cfg.get("telegram_chat_id") or "").strip()
         if not chat_id:
             url_upd = f"https://api.telegram.org/bot{token}/getUpdates?limit=5"
@@ -180,7 +223,7 @@ def send_telegram(text: str) -> None:
                     CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
                     break
         if not chat_id:
-            return
+            return False
         payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
         req = urllib.request.Request(
             f"https://api.telegram.org/bot{token}/sendMessage",
@@ -189,15 +232,18 @@ def send_telegram(text: str) -> None:
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=10):
-            pass
+            return True
     except Exception as e:
         log.debug("Не удалось отправить сообщение в Telegram: %s", e)
+        return False
 
 
 def notify(title: str, message: str) -> None:
-    """Всплывающее уведомление Windows + дублирование в Telegram."""
+    """Всплывающее уведомление Windows + дублирование в Telegram + статус на VPS."""
     log.info("Уведомление: %s — %s", title, message)
-    send_telegram(f"🔥 {title}\n{message}")
+    tg_ok = send_telegram(f"🔥 {title}\n{message}")
+    is_ok = message.startswith("✅")
+    push_vps_status(ok=is_ok, reason=message, notified=tg_ok)
     if os.name != "nt":
         return
 

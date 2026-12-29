@@ -48,6 +48,43 @@ DAEMON_PID_PATH = ROOT / ".daemon.pid"
 
 BASE_URL = "https://www.tiktok.com"
 APP_NAME = "TikTok Streak Keeper"
+APP_VERSION = "4.1.0"
+GITHUB_LATEST_API = "https://api.github.com/repos/frizonov/tiktok-streak-keeper/releases/latest"
+GITHUB_RELEASES_URL = "https://github.com/frizonov/tiktok-streak-keeper/releases/latest"
+
+
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(v or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+
+
+def check_github_update(timeout: int = 6) -> dict[str, Any]:
+    """Проверяет свежий релиз на GitHub Releases без падения при отсутствии сети."""
+    result: dict[str, Any] = {
+        "checked": False,
+        "current": APP_VERSION,
+        "latest": APP_VERSION,
+        "has_update": False,
+        "url": GITHUB_RELEASES_URL,
+    }
+    try:
+        req = urllib.request.Request(
+            GITHUB_LATEST_API,
+            headers={"User-Agent": f"TikTokStreakKeeper/{APP_VERSION}"},
+            method="GET",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        tag = str(data.get("tag_name") or "").strip().lstrip("vV")
+        html_url = str(data.get("html_url") or GITHUB_RELEASES_URL).strip()
+        if tag:
+            result["checked"] = True
+            result["latest"] = tag
+            result["url"] = html_url
+            result["has_update"] = _parse_ver(tag) > _parse_ver(APP_VERSION)
+    except Exception:
+        pass
+    return result
 
 # Селекторы перебираются по порядку, берётся первый видимый элемент.
 # Если TikTok поменяет вёрстку — их можно переопределить в config.json ("selectors").

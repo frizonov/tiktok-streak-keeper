@@ -294,6 +294,9 @@ class _JsApi:
     def open_log(self) -> None:
         self._app.open_log()
 
+    def open_update(self) -> None:
+        self._app.open_update()
+
     def hide_window(self) -> None:
         self._app.hide_window()
 
@@ -315,11 +318,17 @@ class StreakWebApp:
         self._visible = bool(start_visible)
         self.window = None
         self.tray_icon = None
+        self._update_info: dict = {
+            "checked": False,
+            "current": getattr(core, "APP_VERSION", "4.1.0"),
+            "latest": getattr(core, "APP_VERSION", "4.1.0"),
+            "has_update": False,
+            "url": getattr(core, "GITHUB_RELEASES_URL", "https://github.com/frizonov/tiktok-streak-keeper/releases/latest"),
+        }
         ensure_app_ico(core.LOG_DIR)
 
     # ---- Config helper ----
     def _save_cfg(self, cfg: dict) -> None:
-        cfg.pop("selectors", None)
         with self.core.CONFIG_PATH.open("w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
 
@@ -345,6 +354,8 @@ class StreakWebApp:
             "sort_by": sort_mode,
             "autostart": is_autostart_enabled(),
             "default_msg": default_preview,
+            "version": getattr(self.core, "APP_VERSION", "4.1.0"),
+            "update": self._update_info,
             "items": sorted_items,
         }
 
@@ -467,6 +478,20 @@ class StreakWebApp:
         log_path = self.core.LOG_DIR / "streak.log"
         if log_path.exists() and os.name == "nt":
             os.startfile(log_path)  # type: ignore[attr-defined]
+
+    def open_update(self) -> None:
+        import webbrowser
+        url = str(self._update_info.get("url") or "https://github.com/frizonov/tiktok-streak-keeper/releases/latest")
+        webbrowser.open(url)
+
+    def _check_updates_bg(self) -> None:
+        try:
+            fn = getattr(self.core, "check_github_update", None)
+            if callable(fn):
+                self._update_info = fn()
+                self.push_state()
+        except Exception:
+            pass
 
     def hide_window(self) -> None:
         self._visible = False
@@ -632,6 +657,7 @@ class StreakWebApp:
     def run(self) -> int:
         self._start_tray()
         threading.Thread(target=self._daemon_loop, daemon=True).start()
+        threading.Thread(target=self._check_updates_bg, daemon=True).start()
 
         cfg = self.core.load_config(required=False)
         theme = str(cfg.get("theme", "dark")).lower()

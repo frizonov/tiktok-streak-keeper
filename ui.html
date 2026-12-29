@@ -556,6 +556,8 @@
       <input class="time-inp" id="timeInput" type="text" maxlength="5" onblur="saveTime()" onkeydown="if(event.key==='Enter'){this.blur()}" />
     </div>
     <div class="ftr-right">
+      <button class="link-btn" id="verBtn" onclick="api('open_update')" title="Проверить обновления"></button>
+      <span>•</span>
       <button class="link-btn" onclick="api('open_log')">Лог</button>
       <span>•</span>
       <button class="link-btn" onclick="api('quit_app')">Выход</button>
@@ -733,6 +735,28 @@ window.renderState = function(st) {
   const autoBtn = document.getElementById('autostartBtn');
   autoBtn.textContent = st.autostart ? 'Автозапуск: Вкл' : 'Автозапуск: Выкл';
   autoBtn.className = st.autostart ? 'link-btn on' : 'link-btn';
+
+  const verBtn = document.getElementById('verBtn');
+  if (verBtn) {
+    const cur = st.version || '4.1.0';
+    const upd = st.update || {};
+    if (upd.has_update && upd.latest) {
+      verBtn.textContent = `Обновить до v${upd.latest}`;
+      verBtn.style.color = 'var(--prim-bg)';
+      verBtn.style.fontWeight = '700';
+      verBtn.title = `Текущая v${cur} → доступна v${upd.latest}`;
+    } else if (upd.checked) {
+      verBtn.textContent = `v${cur} · ок`;
+      verBtn.style.color = '';
+      verBtn.style.fontWeight = '';
+      verBtn.title = `У тебя последняя версия (v${cur})`;
+    } else {
+      verBtn.textContent = `v${cur}`;
+      verBtn.style.color = '';
+      verBtn.style.fontWeight = '';
+      verBtn.title = `Версия v${cur}`;
+    }
+  }
 
   const ti = document.getElementById('timeInput');
   if (document.activeElement !== ti) ti.value = st.send_time || '12:00';

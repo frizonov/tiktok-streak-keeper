@@ -907,6 +907,12 @@ def type_and_send(chat, selectors: dict, username: str, text: str, dry_run: bool
         check_blockers(chat, selectors, wait_sec=wait_sec, hide_after=hide_after)
         box = find_first(chat, selectors["message_input"], timeout=10)
     if box is None:
+        try:
+            import self_heal
+            box = self_heal.try_heal_selector(chat, cfg, CONFIG_PATH, selectors, "message_input", notify_fn=notify)
+        except Exception as e:
+            log.debug("self_heal fallback failed: %s", e)
+    if box is None:
         raise StreakError("поле ввода сообщения не найдено")
 
     dismiss_overlays(chat)

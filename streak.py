@@ -231,6 +231,9 @@ def push_vps_status(ok: bool, reason: str = "", notified: bool = False) -> None:
             with sftp.open(remote_path, "w") as rf:
                 rf.write(json.dumps(status, ensure_ascii=False, indent=2))
             sftp.close()
+            if not notified:
+                # Если ПК сам не смог достучаться до Telegram — сразу просим VPS уведомить
+                client.exec_command("/usr/bin/python3 ~/streak-notify/check_today.py", timeout=15)
         finally:
             client.close()
     except Exception as e:
